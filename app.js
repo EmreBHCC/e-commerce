@@ -380,6 +380,7 @@ socket.on('session_status', (data) => {
   if (data?.active && data?.name) State.participantName = data.name;
   const yeni = !!data?.active && !Deney.oturumVar;
   Deney.oturumVar = !!data?.active;
+  if (yeni) Iz.basla();
   Deney.durumEkrani();
 });
 
@@ -419,9 +420,11 @@ socket.on('command', (data) => {
       logAction(`Oturum başlatıldı: "${data.name || ''}"`, 'system');
       Deney.sifirla();
       Deney.oturumVar = true;
+      Iz.basla();
       Deney.durumEkrani();
       break;
     case 'SESSION_STOPPED':
+      Iz.bosalt();
       Deney.oturumVar = false;
       resetToInitial();
       Deney.durumEkrani();
