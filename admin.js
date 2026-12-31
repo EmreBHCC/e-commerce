@@ -134,6 +134,9 @@ function stopSubjectSession(silent = false) {
     return;
   }
 
+  if (!silent && window.deneySuruyor?.() &&
+      !confirm('EEG programı hâlâ çalışıyor. Oturum yine de durdurulsun mu?')) return;
+
   const sess = getSession(Admin.activeSessionId);
   if (sess) {
     const now = new Date();
