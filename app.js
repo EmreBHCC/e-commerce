@@ -378,10 +378,14 @@ socket.on('disconnect', () => {
 socket.on('session_status', (data) => {
   _showNoSessionWarning(!data?.active);
   if (data?.active && data?.name) State.participantName = data.name;
+  const yeni = !!data?.active && !Deney.oturumVar;
+  Deney.oturumVar = !!data?.active;
+  Deney.durumEkrani();
 });
 
 socket.on('command', (data) => {
   const { cmd } = data;
+  if (Deney.komut(data)) return;
   switch (cmd) {
     case 'SHOW_FLASH_POPUP':   showFlashPopup(); break;
     case 'CLOSE_FLASH_POPUP':  closeFlashPopup(); break;
@@ -389,9 +393,12 @@ socket.on('command', (data) => {
     case 'SIMULATE_ONLINE':    _showOfflineOverlay(false); break;
     case 'BANNER_PREV':        slideBanner(-1); break;
     case 'BANNER_NEXT':        slideBanner(1); break;
-    case 'BANNER_SLIDE_0':     goToSlide(0); break;
-    case 'BANNER_SLIDE_1':     goToSlide(1); break;
-    case 'BANNER_SLIDE_2':     goToSlide(2); break;
+    case 'BANNER_SLIDE_0':
+    case 'BANNER_SLIDE_1':
+    case 'BANNER_SLIDE_2':
+      goToSlide(Number(cmd.slice(-1)));
+      logAction(`Admin banner değiştirdi: Slayt ${State.currentBannerSlide + 1}`, 'system');
+      break;
     case 'GO_HOME':            goHome(); break;
     case 'OPEN_CART':          openCart(); break;
     case 'OPEN_CHECKOUT':      openCheckout(); break;
@@ -405,15 +412,23 @@ socket.on('command', (data) => {
       _showCustomAdminPopup(data.title, data.body, data.urunlu && State.gender ? _firsatUrunu() : null);
       break;
     case 'SESSION_STARTED':
+      /* Önceki denek durdurulmadan yeni oturum açıldıysa onun cinsiyet ve bütçesi kalmasın */
+      if (Deney.acik && State.gender) resetToInitial();
       _showNoSessionWarning(false);
       State.participantName = data.name || '';
       logAction(`Oturum başlatıldı: "${data.name || ''}"`, 'system');
+      Deney.sifirla();
+      Deney.oturumVar = true;
+      Deney.durumEkrani();
       break;
     case 'SESSION_STOPPED':
+      Deney.oturumVar = false;
       resetToInitial();
+      Deney.durumEkrani();
       break;
     default: break;
   }
+  Deney.elle(data);
   socket.emit('ack', { cmd });
 });
 
@@ -443,6 +458,7 @@ function resetToInitial() {
   clearTimeout(State.flashPopupTimer);
   clearTimeout(State.searchTimeout);
   clearTimeout(State.logoClickTimer);
+  Deney.sifirla();
   _resetFinancialSliders();
 
   State.gender = null;
@@ -631,11 +647,13 @@ function getLogType(msg) {
   return 'ui';
 }
 
-function logAction(msg, type) {
-  const now = new Date();
+/* ek: { t: olayın saati (ms), lsl: işaret kodu } */
+function logAction(msg, type, ek = {}) {
+  const now = new Date(ek.t || Deney.simdi());
   const time = now.toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
   const logType = type || getLogType(msg);
   const entry = { id: Date.now() + '_' + Math.random().toString(36).substr(2, 5), time, timestamp: now.toISOString(), msg, type: logType, gender: State.gender, cartSize: State.cart.reduce((s, i) => s + i.qty, 0) };
+  if (ek.lsl) entry.lsl = ek.lsl;
   State.logs.unshift(entry);
   renderLogEntry(entry);
   updateLogCount();
@@ -762,6 +780,8 @@ function _resetFinancialSliders() {
 }
 
 async function initShop() {
+  await Deney.yukle;
+  Deney.baslangicEkrani(false);
   const d = DATA;
 
   buildNav(d.nav);
@@ -797,6 +817,7 @@ async function initShop() {
     .forEach(p => { if (p) new Image().src = p.img; });
 
   logAction(`Mağaza hazır – ${products.length} ürün yüklendi`, 'system');
+  Deney.baslangicEkrani(true);
 }
 
 function showProductsSkeleton() {
@@ -964,7 +985,7 @@ function fillBannerVisuals(products) {
   DATA.banners.forEach((b, i) => {
     const el = document.getElementById(`banner-visual-${i}`);
     if (!el) return;
-    const imgs = products.filter(p => p.cat === b.cat && p.img && p.img.startsWith('http')).slice(0, 3);
+    const imgs = products.filter(p => p.cat === (b.gorselCat || b.cat) && p.img && p.img.startsWith('http')).slice(0, 3);
     el.innerHTML = imgs.map(p => `<div class="banner-visual-tile">${renderImg(p.img, '', '3rem')}</div>`).join('');
   });
 }
@@ -987,6 +1008,7 @@ function applyBannerSlide() {
 
 function startBannerAuto() {
   clearInterval(State.bannerInterval);
+  if (Deney.acik) return;   // EEG modunda slaytı yalnızca çizelge, panel ya da katılımcı değiştirir
   State.bannerInterval = setInterval(() => { State.currentBannerSlide = (State.currentBannerSlide + 1) % State.bannerTotal; applyBannerSlide(); }, 5000);
 }
 
@@ -1049,7 +1071,7 @@ function buildProductCard(p, section) {
 function buildFlashProducts(products) { document.getElementById('flash-products-grid').innerHTML = products.map(p => buildProductCard(p, 'flash')).join(''); }
 function buildRecommendedProducts(products) {
   document.getElementById('recommended-title').textContent = 'Sana Özel Öneriler';
-  document.getElementById('recommended-products-grid').innerHTML = (products.length ? products : getProducts(State.gender).slice(0, 5)).sort(() => Math.random() - 0.5).map(p => buildProductCard(p, 'recommended')).join('');
+  document.getElementById('recommended-products-grid').innerHTML = (products.length ? products : getProducts(State.gender).slice(0, 5)).sort(() => Deney.acik ? 0 : Math.random() - 0.5).map(p => buildProductCard(p, 'recommended')).join('');
 }
 function buildMoreProducts(products) { document.getElementById('more-products-grid').innerHTML = products.map(p => buildProductCard(p, 'more')).join(''); }
 
@@ -1171,6 +1193,7 @@ function addToCartFromModal() {
 
 function askPurposeThenAddFromModal() {
   if (!State.modalProduct) return;
+  Deney.eylem(50, 'Sepete ekle tıklandı');
   State.pendingCartId = State.modalProduct.id;
   State.pendingCartQty = State.modalQty;
   State.pendingFromModal = true;
@@ -1513,6 +1536,7 @@ function updateBudgetBar() {
   if ((!hasNet && !hasCredit) || State.cart.length === 0) {
     bar.classList.remove('btb-visible', 'btb-exceeded-mode', 'btb-warn');
     document.getElementById('main-content')?.style.removeProperty('padding-bottom');
+    Deney.butce('normal', 0);
     return;
   }
 
@@ -1523,6 +1547,7 @@ function updateBudgetBar() {
   const pct          = Math.min(100, Math.round((totalPrice / primaryLimit) * 100));
   const exceeded     = totalPrice > primaryLimit;
   const over         = Math.max(0, totalPrice - primaryLimit);
+  Deney.butce(exceeded ? 'asildi' : pct >= 90 ? 'yaklasti' : 'normal', Math.round((totalPrice / primaryLimit) * 100));
 
   const progState = document.getElementById('btb-progress-state');
   const excState  = document.getElementById('btb-exceeded-state');
@@ -2116,7 +2141,7 @@ function _generateSavedCard() {
 }
 
 function startFlashPopups() {
-  
+  if (Deney.acik) return;   // EEG modunda çizelge açar
   setTimeout(() => showFlashPopup(), 20000);
   State.flashPopupInterval = setInterval(() => {
     const wait = 45000 + Math.random() * 45000;
@@ -2124,10 +2149,10 @@ function startFlashPopups() {
   }, 120000);
 }
 
-function showFlashPopup() {
+function showFlashPopup(sureSn = 120) {
   const saleProducts = getProducts().filter(p => getProductCondition(p.id) === 'discount');
   if (!saleProducts.length) return;
-  const p = saleProducts[Math.floor(Math.random() * saleProducts.length)];
+  const p = saleProducts[Deney.acik ? 0 : Math.floor(Math.random() * saleProducts.length)];
   const anchor = getDisplayOldPrice(p);
   const flashPrice = _realisticPrice(p.price * 0.8);
   const flashDiscount = Math.round((1 - flashPrice / anchor) * 100);
@@ -2151,10 +2176,10 @@ function showFlashPopup() {
   const btn = document.createElement('button');
   btn.className = 'flash-popup-buy';
   btn.textContent = 'Sepete Ekle';
-  btn.onclick = () => { addToCart(p.id); closeFlashPopup(); logAction(`Flaş indirimden satın alındı: ${p.name}`, 'cart'); };
+  btn.onclick = () => { Deney.eylem(50, 'Sepete ekle tıklandı (flaş indirim)'); addToCart(p.id); closeFlashPopup(); logAction(`Flaş indirimden satın alındı: ${p.name}`, 'cart'); };
   footer.appendChild(btn);
 
-  State.flashPopupSecs = 120;
+  State.flashPopupSecs = sureSn;
   const popup = document.getElementById('flash-popup');
   popup.style.display = 'block';
   setTimeout(() => popup.classList.add('visible'), 10);
@@ -2313,6 +2338,7 @@ const PURPOSE_OPTIONS = [
 function askPurposeThenAdd(id) {
   const p = getProducts(State.gender).find(x => x.id === id);
   if (!p) return;
+  Deney.eylem(50, 'Sepete ekle tıklandı');
   State.pendingCartId = id;
   State.pendingCartQty = 1;
   State.pendingFromModal = false;
@@ -2372,6 +2398,7 @@ function confirmPurpose(purposeId, purposeLabel) {
   const p = getProducts(State.gender).find(x => x.id === id);
   if (!p) return;
   if (purposeId !== 'skip') {
+    Deney.eylem(55, 'Satın alma nedeni onaylandı');
     logAction(`Satın alma amacı: "${purposeLabel}" – ${p.name}`, 'product');
   }
   if (fromModal) {

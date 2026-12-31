@@ -516,6 +516,30 @@ body { font-size: 14px; line-height: 1.45; }
 .payment-method-info { flex: 1; }
 .payment-method-name { font-size: 14px; font-weight: 600; }
 .tier-ship { color: inherit; opacity: .8; }
+
+/* ── EEG deney modu (deney.js) ───────────────────────────
+   Uyaranlar tek karede belirir: işaretin "ekrana geldi" anı net olsun. */
+.eeg-modu .banner-slides,
+.eeg-modu .drawer,
+.eeg-modu .drawer-overlay { transition: none; }
+/* Program sürerken mağaza baştan başlamasın: bağlantı gizli, telefonda çekip yenileme kapalı */
+.eeg-modu #link-switch-gender { display: none; }
+.eeg-modu, .eeg-modu body { overscroll-behavior-y: none; }
+.eeg-modu .flash-popup,
+.eeg-modu .toast:not(.toast-out) { animation: none; }
+
+#deney-ekran {
+  position: fixed; inset: 0; z-index: 100000;
+  display: flex; align-items: center; justify-content: center; text-align: center;
+  background: #000; color: #fff; font-size: 26px; line-height: 1.6;
+}
+#deney-ekran.imlecsiz { cursor: none; }
+.deney-arti { font-size: 120px; font-weight: 300; line-height: 1; }
+#deney-sure {
+  position: fixed; top: 0; left: 0; right: 0; z-index: 99990;
+  padding: 14px; text-align: center; background: #222; color: #fff; font-size: 17px;
+}
+
 /* ── Asistan giriş ekranında görünmez ─────────────────── */
 .gender-screen:not(.hidden) ~ .va-toggle,
 .gender-screen:not(.hidden) ~ .va-panel { display: none; }
@@ -642,6 +666,26 @@ body { font-size: 14px; line-height: 1.45; }
 .gc-simge { position: absolute; top: 44px; left: 50%; transform: translateX(-50%); display: grid; place-items: center; width: 112px; height: 112px; border: 1.5px solid rgba(255,255,255,.35); border-radius: 50%; background: rgba(255,255,255,.12); color: #fff; z-index: 2; pointer-events: none; }
 .gc-simge svg { width: 60px; height: 60px; }
 .gs-stat-simge svg { width: 22px; height: 22px; display: block; margin: 0 auto; }
+
+/* ── Katılımcı rehberi (deney.js) ─────────────────────── */
+#deney-ekran { overflow-y: auto; justify-content: safe center; }
+#deney-ekran h2 { font-size: 28px; font-weight: 600; margin-bottom: 16px; }
+.deney-rehber { width: 100%; max-width: 560px; font-size: 19px; line-height: 1.55; }
+.deney-rehber p { margin-bottom: 14px; }
+.deney-rehber ol, .deney-rehber ul { display: inline-block; text-align: left; margin: 0 0 16px; padding-left: 26px; }
+.deney-rehber ul { list-style: disc; }
+.deney-rehber li { margin-bottom: 8px; }
+.deney-tamam { color: #4ade80; font-weight: 600; }
+#deney-ekran button { display: block; min-width: 240px; min-height: 52px; margin: 18px auto 0; padding: 0 28px; border: none; border-radius: 8px; background: var(--accent); color: #fff; font: 600 18px var(--font); cursor: pointer; }
+#deney-ekran button:disabled { opacity: .35; cursor: default; }
+#deney-ekran button.ikincil { background: #333; }
+#deney-ekran button.baglanti { min-height: 44px; margin-top: 6px; background: none; color: #bbb; font-size: 15px; font-weight: 400; text-decoration: underline; }
+@media (max-width: 768px) {
+  .gc-simge { top: 16px; width: 64px; height: 64px; }
+  .gc-simge svg { width: 36px; height: 36px; }
+  #deney-ekran h2 { font-size: 24px; }
+  .deney-rehber { font-size: 17px; }
+}
 
 /* ── Panelden gönderilen duyuru ve bildirim ───────────── */
 #admin-custom-popup { position: fixed; inset: 0; z-index: 99998; display: flex; align-items: center; justify-content: center; padding: 20px; background: rgba(0,0,0,.55); }
