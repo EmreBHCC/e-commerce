@@ -398,10 +398,11 @@ socket.on('command', (data) => {
     case 'OPEN_HELP':          openHelp(); break;
     case 'SCROLL_TO_TOP':      window.scrollTo({ top: 0, behavior: 'smooth' }); break;
     case 'SHOW_TOAST':
-      showToast(data.msg || '📢 Mesaj', data.toastType || 'info');
+      showToast(data.msg || '📢 Mesaj', data.toastType || 'info', data.urunlu && State.gender ? _firsatUrunu() : null);
+      logAction(`Admin bildirimi gösterildi: ${data.msg || ''}`, 'system');
       break;
     case 'SHOW_CUSTOM_POPUP':
-      _showCustomAdminPopup(data.title, data.body);
+      _showCustomAdminPopup(data.title, data.body, data.urunlu && State.gender ? _firsatUrunu() : null);
       break;
     case 'SESSION_STARTED':
       _showNoSessionWarning(false);
@@ -442,6 +443,7 @@ function resetToInitial() {
   clearTimeout(State.flashPopupTimer);
   clearTimeout(State.searchTimeout);
   clearTimeout(State.logoClickTimer);
+  _resetFinancialSliders();
 
   State.gender = null;
   State.budget = null;
@@ -471,6 +473,7 @@ function resetToInitial() {
   State.compareList = [];
   State.loggedIn = false;
   State.conditionMap = {};
+  State.firsatSira = 0;
   State.participantName = '';
 
   const compareBar = document.getElementById('compare-bar');
@@ -486,8 +489,9 @@ function resetToInitial() {
   ].forEach(id => {
     const el = document.getElementById(id);
     if (!el) return;
-    el.classList.remove('open', 'active');
-    el.style.display = 'none';
+    el.classList.remove('open', 'active', 'visible');
+    /* Bu üçü yalnızca sınıfla açılır; display:none kalırsa sonraki denekte hiç açılmaz */
+    el.style.display = ['product-modal', 'cart-drawer', 'fav-drawer'].includes(id) ? '' : 'none';
   });
 
   document.querySelectorAll('.modal-overlay, .drawer-overlay, .purpose-overlay, #purpose-overlay')
@@ -558,27 +562,63 @@ function _showOfflineOverlay(show) {
   else logAction('✅ Simüle: İnternet bağlantısı geri geldi', 'system');
 }
 
-function _showCustomAdminPopup(title, body) {
+/* Panelden gönderilen fırsatın ürünü: yalnızca indirim koşulundan ve kendi fiyatıyla, yoksa fırsat
+   dili başka koşullardaki ürünlere sızar. Sırası her denekte aynıdır, sepettekiler atlanır. */
+function _firsatUrunu() {
+  const adaylar = getProducts().filter(p => getProductCondition(p.id) === 'discount' && !State.cart.some(i => i.product.id === p.id));
+  if (!adaylar.length) return null;
+  State.firsatSira = (State.firsatSira || 0) + 1;
+  return adaylar[State.firsatSira % adaylar.length];
+}
+
+/* Çizelgedeki mesajın ürünü (deney_programi.json, "urun"): koşul adı ya da "sepet" (son eklenen).
+   Elle gönderilenlerden etkilenmez, aynı denekte hep aynı üründür. */
+function programUrunu(tur) {
+  if (tur === 'sepet') return State.cart[State.cart.length - 1]?.product || null;
+  const adaylar = getProducts().filter(p => getProductCondition(p.id) === tur);
+  return adaylar.filter(p => !State.cart.some(i => i.product.id === p.id)).pop() || adaylar.pop() || null;
+}
+
+function _firsatUrunHtml(p) {
+  const eski = getDisplayOldPrice(p);
+  return `
+    <span class="firsat-gorsel">${renderImg(p.img, pn(p), '3rem')}</span>
+    <span class="firsat-bilgi">
+      <span class="firsat-ad">${pn(p).startsWith(p.brand) ? '' : `<b>${p.brand}</b> `}${pn(p)}</span>
+      <span class="firsat-fiyat">${p.price.toLocaleString('tr-TR')} TL${eski ? ` <s>${eski.toLocaleString('tr-TR')} TL</s>` : ''}</span>
+      ${getProductCondition(p.id) === 'scarcity' ? getConditionSlotHtml(p) : ''}
+    </span>`;
+}
+
+function _firsataGit(p, kaynak) {
+  logAction(`${kaynak} ürününe gidildi: ${p.name} (${p.brand}) [Koşul: ${getProductCondition(p.id)}]`, 'product');
+  if (document.getElementById('cart-drawer').classList.contains('open')) closeCart();
+  if (document.getElementById('checkout-modal').getClientRects().length) closeCheckout();
+  openProduct(p.id);
+}
+
+function _showCustomAdminPopup(title, body, p) {
   let popup = document.getElementById('admin-custom-popup');
   if (!popup) {
     popup = document.createElement('div');
     popup.id = 'admin-custom-popup';
-    popup.style.cssText = [
-      'position:fixed','inset:0','z-index:99998',
-      'background:rgba(0,0,0,0.75)',
-      'display:flex','align-items:center','justify-content:center',
-      'padding:24px','font-family:Inter,sans-serif',
-    ].join(';');
     document.body.appendChild(popup);
   }
   popup.innerHTML = `
-    <div style="background:#1c2540;border:1px solid rgba(99,102,241,.4);border-radius:16px;padding:28px 32px;max-width:420px;width:100%;text-align:center;box-shadow:0 0 40px rgba(99,102,241,.3)">
-      <h2 style="color:#e2e8f0;font-size:1.25rem;font-weight:800;margin-bottom:10px">${title || ''}</h2>
-      <p style="color:#94a3b8;font-size:.9rem;line-height:1.6;margin-bottom:20px">${body || ''}</p>
-      <button onclick="document.getElementById('admin-custom-popup').style.display='none'" style="padding:10px 24px;background:#6366f1;color:#fff;border:none;border-radius:8px;font-weight:700;font-size:.9rem;cursor:pointer;font-family:inherit">Tamam</button>
+    <div class="duyuru" role="dialog" aria-labelledby="duyuru-baslik">
+      <h2 id="duyuru-baslik"></h2>
+      <p></p>
+      ${p ? `<div class="duyuru-urun">${_firsatUrunHtml(p)}</div><button class="btn-primary duyuru-git">Ürünü incele</button>` : ''}
+      <button class="${p ? 'duyuru-kapat' : 'btn-primary'}">${p ? 'Kapat' : 'Tamam'}</button>
     </div>`;
+  popup.querySelector('h2').textContent = _stripLeadingEmoji(title || '');
+  popup.querySelector('p').textContent = body || '';
+  const kapat = () => { popup.style.display = 'none'; };
+  popup.querySelector('.duyuru > button:last-child').onclick = kapat;
+  if (p) popup.querySelector('.duyuru-git').onclick = () => { kapat(); _firsataGit(p, 'Duyuru'); };
   popup.style.display = 'flex';
   logAction(`Admin popup gösterildi: ${title}`, 'system');
+  if (p) logAction(`Duyuru ürünü: ${p.name} (${p.brand}) [Koşul: ${getProductCondition(p.id)}]`, 'product');
 }
 
 function getLogType(msg) {
@@ -625,7 +665,6 @@ function selectGender(gender) {
   
   document.getElementById('gender-screen').classList.add('step2-mode');
   document.getElementById('gender-step-1').classList.add('hidden');
-  document.getElementById('budget-gender-icon').textContent = gender === 'female' ? '👩' : '👨';
   document.getElementById('gender-step-2').classList.remove('hidden');
 }
 
@@ -665,7 +704,7 @@ function goToShopFromBudget() {
     logAction('Finansal profil girilmedi — tüm ürünler gösteriliyor', 'system');
   }
 
-  selectBudget('any', '');
+  selectBudget('any', salary > 0 ? `${(salary - credit - debt).toLocaleString('tr-TR')} TL (net harcanabilir gelir)` : 'Girilmedi');
 }
 
 function selectBudget(val, label) {
@@ -696,15 +735,7 @@ function switchGender() {
   document.querySelectorAll('.budget-btn').forEach(b => b.classList.remove('selected'));
   const confirmBtn = document.getElementById('budget-confirm-btn');
   if (confirmBtn) confirmBtn.classList.remove('active');
-  [
-    ['gs-fin-salary', 'gs-fin-salary-disp'],
-    ['gs-fin-credit', 'gs-fin-credit-disp'],
-    ['gs-fin-debt',   'gs-fin-debt-disp'],
-    ['gs-fin-limit',  'gs-fin-limit-disp'],
-  ].forEach(([id, dispId]) => {
-    const el = document.getElementById(id);
-    if (el) { el.value = 0; updateSlider(el, dispId); }
-  });
+  _resetFinancialSliders();
   document.body.className = '';
   const ss = document.getElementById('shop-screen');
   ss.style.transition = 'opacity 0.35s ease'; ss.style.opacity = '0';
@@ -716,6 +747,18 @@ function switchGender() {
     gs.classList.remove('hidden', 'step2-mode'); gs.style.opacity = '0'; gs.style.transform = 'scale(0.96)';
     setTimeout(() => { gs.style.transition = 'opacity 0.4s ease, transform 0.4s ease'; gs.style.opacity = '1'; gs.style.transform = 'scale(1)'; }, 20);
   }, 350);
+}
+
+function _resetFinancialSliders() {
+  [
+    ['gs-fin-salary', 'gs-fin-salary-disp'],
+    ['gs-fin-credit', 'gs-fin-credit-disp'],
+    ['gs-fin-debt',   'gs-fin-debt-disp'],
+    ['gs-fin-limit',  'gs-fin-limit-disp'],
+  ].forEach(([id, dispId]) => {
+    const el = document.getElementById(id);
+    if (el) { el.value = 0; updateSlider(el, dispId); }
+  });
 }
 
 async function initShop() {
@@ -747,6 +790,11 @@ async function initShop() {
   buildRecommendedProducts(getFilteredByBudget(products).slice(0, 5));
   buildMoreProducts(products.slice(5, 15));
   updateShippingTopbar();
+  showCategoryPage('tumu', 'Tüm Ürünler', products);
+  document.getElementById('nav-tumu')?.classList.add('active');
+  /* Fırsat görselleri önceden insin: duyuru ekrana gelince görseli de hazır olsun */
+  [...products.filter(p => getProductCondition(p.id) === 'discount'), programUrunu('control'), programUrunu('scarcity')]
+    .forEach(p => { if (p) new Image().src = p.img; });
 
   logAction(`Mağaza hazır – ${products.length} ürün yüklendi`, 'system');
 }
@@ -853,6 +901,7 @@ function showCategoryPage(cat, title, products) {
   State.currentCategoryProducts = [...products];
   State.currentCategoryTitle = title;
   document.getElementById('home-view').classList.add('hidden');
+  document.getElementById('hero-section').classList.toggle('hidden', cat !== 'tumu');
   const cv = document.getElementById('category-view');
   cv.classList.remove('hidden');
   document.getElementById('category-view-title').textContent = title;
@@ -888,6 +937,7 @@ function goHome() {
   logAction('Ana sayfaya dönüldü', 'navigation');
   document.getElementById('category-view').classList.add('hidden');
   document.getElementById('home-view').classList.remove('hidden');
+  document.getElementById('hero-section').classList.remove('hidden');
   document.querySelectorAll('.nav-list li a').forEach(a => a.classList.remove('active'));
   window.scrollTo({ top: 0, behavior: 'smooth' });
 }
@@ -2999,15 +3049,21 @@ function startSessionTimer() {
   }, 1000);
 }
 
-function showToast(msg, type = 'info') {
+function showToast(msg, type = 'info', p = null) {
   const container = document.getElementById('toast-container');
   const toast = document.createElement('div');
   toast.className = `toast toast-${type}`;
   const ico = type === 'success' ? 'check' : type === 'error' ? 'alert' : 'info';
   toast.innerHTML = `${icon(ico, 18, 'toast-ico')}<span></span>`;
   toast.querySelector('span').textContent = _stripLeadingEmoji(msg);
+  if (p) {
+    toast.classList.add('toast-urunlu');
+    toast.insertAdjacentHTML('beforeend', `<button class="toast-urun">${_firsatUrunHtml(p)}</button>`);
+    toast.querySelector('.toast-urun').onclick = () => { toast.remove(); _firsataGit(p, 'Bildirim'); };
+    logAction(`Bildirim ürünü: ${p.name} (${p.brand}) [Koşul: ${getProductCondition(p.id)}]`, 'product');
+  }
   container.appendChild(toast);
-  setTimeout(() => { toast.classList.add('toast-out'); toast.addEventListener('animationend', () => toast.remove()); }, 3200);
+  setTimeout(() => { toast.classList.add('toast-out'); toast.addEventListener('animationend', () => toast.remove()); }, p ? 7000 : 3200);
 }
 
 document.addEventListener('keydown', e => {

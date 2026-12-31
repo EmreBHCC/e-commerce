@@ -734,3 +734,4 @@ body { display: flex; height: 100vh; }
 }
 .sdl-ts { color: #64748b; font-size: .68rem; min-width: 60px; white-space: nowrap; padding-top: 2px; }
 .sdl-msg { color: #cbd5e1; flex: 1; line-height: 1.4; font-size: .76rem; word-break: break-word; }
+.ctrl-onay { display: flex; align-items: center; gap: 8px; font-size: .8rem; color: var(--text); cursor: pointer; }

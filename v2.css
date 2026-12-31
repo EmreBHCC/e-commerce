@@ -516,6 +516,73 @@ body { font-size: 14px; line-height: 1.45; }
 .payment-method-info { flex: 1; }
 .payment-method-name { font-size: 14px; font-weight: 600; }
 .tier-ship { color: inherit; opacity: .8; }
+/* ── Asistan giriş ekranında görünmez ─────────────────── */
+.gender-screen:not(.hidden) ~ .va-toggle,
+.gender-screen:not(.hidden) ~ .va-panel { display: none; }
+
+/* ── Telefon ──────────────────────────────────────────── */
+@media (max-width: 768px) {
+  /* Giriş: iki seçenek de kaydırmadan görünsün */
+  .gender-screen { padding: 24px 16px; min-height: 100dvh; }
+  .gs-logo { margin-bottom: 4px; }
+  .gs-tagline { margin-bottom: 20px; }
+  .gs-stats { display: none; }
+  .gs-question { margin-bottom: 16px; }
+  .gender-cards { flex-direction: column; gap: 14px; }
+  .gender-card { flex: none; width: 100%; min-height: 200px; border-radius: 20px; }
+  .gender-card:hover { transform: none; }
+  .gc-title { font-size: 1.6rem; }
+  .gc-cta { margin-top: 4px; padding: 9px 26px; }
+  .budget-screen { width: 100%; }
+
+  /* Başlık: logo ve simgeler tek satırda */
+  .header-top { display: none; }
+  .header-main { padding: 8px 0; }
+  .header-main-inner { gap: 8px 12px; justify-content: space-between; }
+  .header-main-inner .search-bar { order: 3; flex: 1 0 100%; }
+  .header-actions { gap: 0; }
+  .header-action-item { min-width: 44px; min-height: 44px; justify-content: center; }
+  .header-action-item > span { display: none; }
+  .nav-list { overflow-x: auto; scrollbar-width: none; }
+  .form-input, .form-select, .search-input, .va-input, #purpose-custom-input { font-size: 16px; } /* iOS odaklanınca yakınlaştırmasın */
+
+  /* Ana sayfa */
+  .banner-slide { height: 210px; }
+  .banner-slide-content { padding: 20px 52px; }
+  .banner-slide-title { font-size: 24px; }
+  .banner-slide-sub { font-size: 14px; margin-bottom: 14px; }
+  .slider-btn { width: 32px; height: 32px; }
+  .section-title { font-size: 18px; white-space: nowrap; }
+  .section-see-all { white-space: nowrap; }
+  .flash-header { flex-wrap: wrap; gap: 8px 12px; }
+
+  /* Pencereler */
+  .drawer:not(.open) { box-shadow: none; }
+  .drawer { width: 100%; overflow-y: auto; }
+  .drawer-body { flex: 1 0 auto; overflow: visible; }
+  .drawer-footer .checkout-btn { position: sticky; bottom: 10px; }
+  .product-modal { width: 100%; max-width: 100%; height: 100dvh; max-height: 100dvh; border-radius: 0; }
+  .toast-container { top: 12px; left: 12px; right: 12px; }
+  .toast { max-width: none; }
+  .flash-popup { left: 10px; right: 10px; bottom: 10px; width: auto; }
+
+  /* Asistan: küçük yuvarlak düğme, bütçe çubuğunun üstünde; pencere açıkken gizli */
+  .va-toggle { right: 12px; bottom: 88px; padding: 0; width: 52px; height: 52px; justify-content: center; }
+  .va-toggle-label { display: none; }
+  .va-badge { position: absolute; top: -2px; right: -2px; border: 1px solid var(--accent); }
+  .va-panel { left: 10px; right: 10px; bottom: 10px; width: auto; max-height: 80dvh; z-index: 801; }
+  body:has(.drawer.open, .product-modal.open, .checkout-modal.open, .flash-popup.visible, .va-panel.va-open) .va-toggle { display: none; }
+}
+
+#deney-sure button {
+  margin-left: 12px; padding: 8px 18px; border: none; border-radius: 6px;
+  background: var(--accent); color: #fff; font: 600 15px var(--font); cursor: pointer;
+}
+#deney-ekran { padding: 24px; }
+#deney-ekran small { font-size: 18px; color: #bbb; }
+#deney-ekran { flex-direction: column; }
+#deney-sayac { margin-top: 28px; font-size: 22px; color: #bbb; font-variant-numeric: tabular-nums; }
+
 /* ── Yıldızlar: 4,3 puan 4,3 yıldız kadar dolar ───────── */
 .stars-kesirli {
   background: linear-gradient(90deg, var(--star) var(--dolu), #ddd var(--dolu));
@@ -571,3 +638,24 @@ body { font-size: 14px; line-height: 1.45; }
   .rating-link { min-height: 32px; }
 }
 
+/* ── Giriş simgeleri ──────────────────────────────────── */
+.gc-simge { position: absolute; top: 44px; left: 50%; transform: translateX(-50%); display: grid; place-items: center; width: 112px; height: 112px; border: 1.5px solid rgba(255,255,255,.35); border-radius: 50%; background: rgba(255,255,255,.12); color: #fff; z-index: 2; pointer-events: none; }
+.gc-simge svg { width: 60px; height: 60px; }
+.gs-stat-simge svg { width: 22px; height: 22px; display: block; margin: 0 auto; }
+
+/* ── Panelden gönderilen duyuru ve bildirim ───────────── */
+#admin-custom-popup { position: fixed; inset: 0; z-index: 99998; display: flex; align-items: center; justify-content: center; padding: 20px; background: rgba(0,0,0,.55); }
+.duyuru { width: 100%; max-width: 400px; padding: 26px 24px 18px; border-radius: 12px; background: #fff; text-align: center; box-shadow: 0 16px 48px rgba(0,0,0,.25); }
+.duyuru h2 { font-size: 21px; font-weight: 700; color: #333; margin-bottom: 8px; }
+.duyuru p { font-size: 15px; line-height: 1.5; color: #555; margin-bottom: 18px; }
+.duyuru-urun { display: flex; align-items: center; gap: 14px; padding: 12px; margin-bottom: 16px; border: 1px solid var(--border); border-radius: 8px; text-align: left; }
+.duyuru button { width: 100%; min-height: 46px; justify-content: center; font: 600 15px var(--font); cursor: pointer; }
+.duyuru-kapat { margin-top: 6px; border: none; background: none; color: #666; }
+.firsat-gorsel { flex: none; display: grid; place-items: center; width: 84px; height: 84px; }
+.firsat-gorsel img { max-width: 100%; max-height: 100%; object-fit: contain; }
+.firsat-bilgi { display: flex; flex-direction: column; gap: 6px; min-width: 0; font-size: 14px; line-height: 1.35; color: #333; }
+.firsat-fiyat { font-size: 17px; font-weight: 700; color: var(--accent); }
+.firsat-fiyat s { font-size: 13px; font-weight: 400; color: #888; }
+.toast-urunlu { flex-wrap: wrap; width: 320px; max-width: calc(100vw - 32px); font-weight: 600; }
+.toast-urun { display: flex; align-items: center; gap: 12px; width: 100%; padding: 8px 0 0; border: none; border-top: 1px solid var(--border); background: none; font: inherit; font-weight: 400; text-align: left; cursor: pointer; }
+.toast-urun .firsat-gorsel { width: 60px; height: 60px; }

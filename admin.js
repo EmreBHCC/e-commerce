@@ -708,7 +708,7 @@ function sendToast() {
   const msg = document.getElementById('toast-message').value.trim();
   const toastType = document.getElementById('toast-type').value;
   if (!msg) { showAdminToast('⚠️ Mesaj girin', 'warning'); return; }
-  socket.emit('command', { cmd: 'SHOW_TOAST', msg, toastType });
+  socket.emit('command', { cmd: 'SHOW_TOAST', msg, toastType, urunlu: document.getElementById('toast-urunlu').checked });
   showAdminToast('💬 Toast gönderildi', 'success');
 }
 
@@ -716,7 +716,7 @@ function sendCustomPopup() {
   const title = document.getElementById('popup-title').value.trim();
   const body  = document.getElementById('popup-body').value.trim();
   if (!title) { showAdminToast('⚠️ Başlık girin', 'warning'); return; }
-  socket.emit('command', { cmd: 'SHOW_CUSTOM_POPUP', title, body });
+  socket.emit('command', { cmd: 'SHOW_CUSTOM_POPUP', title, body, urunlu: document.getElementById('popup-urunlu').checked });
   showAdminToast('📢 Popup gönderildi', 'success');
 }
 
