@@ -516,3 +516,42 @@ body { font-size: 14px; line-height: 1.45; }
 .payment-method-info { flex: 1; }
 .payment-method-name { font-size: 14px; font-weight: 600; }
 .tier-ship { color: inherit; opacity: .8; }
+/* ── Yıldızlar: 4,3 puan 4,3 yıldız kadar dolar ───────── */
+.stars-kesirli {
+  background: linear-gradient(90deg, var(--star) var(--dolu), #ddd var(--dolu));
+  -webkit-background-clip: text; background-clip: text;
+  color: transparent; display: inline-block; white-space: nowrap;
+}
+.rating-link { padding: 0; border: none; background: none; font: 400 13px var(--font); color: #666; text-decoration: underline; cursor: pointer; }
+
+/* ── Yorumlar (yorumlar.js) ───────────────────────────── */
+.yorumlar { grid-column: 1 / -1; position: relative; z-index: 1; background: #fff; border-radius: 0 0 12px 12px; padding: 28px 32px 36px; border-top: 8px solid #f5f5f5; }
+.yorumlar h3 { font-size: 18px; font-weight: 600; color: #333; margin-bottom: 18px; }
+.yr-ozet { display: flex; gap: 40px; align-items: center; padding-bottom: 20px; border-bottom: 1px solid var(--border); }
+.yr-puan { text-align: center; flex-shrink: 0; }
+.yr-puan strong { display: block; font-size: 40px; line-height: 1; font-weight: 700; color: #333; margin-bottom: 8px; }
+.yr-puan .stars { font-size: 20px; }
+.yr-puan small { display: block; margin-top: 8px; font-size: 13px; color: #666; }
+.yr-dagilim { flex: 1; max-width: 420px; }
+.yr-satir { display: flex; align-items: center; gap: 10px; width: 100%; padding: 5px 6px; border: none; border-radius: 6px; background: none; cursor: pointer; font: 400 13px var(--font); color: #333; }
+.yr-satir:hover:not(:disabled) { background: #f7f7f7; }
+.yr-satir:disabled { cursor: default; opacity: .45; }
+.yr-satir.secili { background: #fff1e8; font-weight: 600; }
+.yr-satir > span:first-child { width: 52px; text-align: left; white-space: nowrap; }
+.yr-cubuk { flex: 1; height: 8px; border-radius: 4px; background: #eee; overflow: hidden; }
+.yr-cubuk i { display: block; height: 100%; background: var(--star); }
+.yr-satir > span:last-child { width: 20px; text-align: right; color: #666; }
+.yr-araclar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 16px 0 4px; }
+.yr-etiket { padding: 8px 14px; border: 1px solid var(--border); border-radius: 20px; background: #fff; font: 400 13px var(--font); color: #333; cursor: pointer; }
+.yr-etiket.secili { border-color: var(--accent); color: var(--accent); background: #fff6f0; font-weight: 600; }
+.yr-sirala { margin-left: auto; height: 38px; padding: 0 10px; border: 1px solid var(--border); border-radius: 6px; background: #fff; font: 400 13px var(--font); color: #333; }
+.yr-kart { padding: 18px 0; border-bottom: 1px solid var(--border); }
+.yr-ust { display: flex; align-items: center; gap: 10px; font-size: 13px; color: #666; margin-bottom: 8px; }
+.yr-ust .stars { font-size: 15px; }
+.yr-ust time { margin-left: auto; }
+.yr-kart p { font-size: 15px; line-height: 1.55; color: #333; }
+.yr-kart ul { display: flex; flex-wrap: wrap; gap: 6px; list-style: none; padding: 0; margin: 10px 0 0; }
+.yr-kart li { padding: 3px 10px; border-radius: 4px; background: #f5f5f5; font-size: 12px; color: #555; }
+.yr-bos { padding: 24px 0; color: #666; font-size: 14px; }
+.yr-daha { display: block; width: 100%; max-width: 320px; margin: 20px auto 0; height: 44px; border: 1px solid var(--accent); border-radius: 6px; background: #fff; color: var(--accent); font: 600 14px var(--font); cursor: pointer; }
+

@@ -737,6 +737,8 @@ async function initShop() {
 
   showProductsSkeleton();
   PRODUCTS = await fetchAllProducts();
+  await Yorumlar.yukle;
+  Yorumlar.puanlariYaz(PRODUCTS);
   State.conditionMap = assignConditions(PRODUCTS, State.participantName || 'default');
   const products = getProducts();
 
@@ -949,8 +951,7 @@ function getMemberBenefit(price) {
 }
 
 function _starsHtml(rating) {
-  const full = Math.floor(rating);
-  return `<span class="stars" aria-hidden="true">${'★'.repeat(full)}<span class="stars-empty">${'★'.repeat(5 - full)}</span></span>`;
+  return `<span class="stars stars-kesirli" style="--dolu:${rating * 20}%" aria-hidden="true">★★★★★</span>`;
 }
 
 /* v2 (Ders 03): görsel 3:4 contain, kart sabit (zıplama yok), favori hep görünür, marka başlığın
@@ -978,9 +979,9 @@ function buildProductCard(p, section) {
     <div class="product-body">
       <div class="product-name"><span class="product-brand">${p.brand}</span> ${pn(p)}</div>
       <div class="product-rating">
-        <span class="rating-num">${p.rating.toFixed(1)}</span>
-        ${_starsHtml(p.rating)}
-        <span class="rating-count">(${p.reviews.toLocaleString('tr-TR')})</span>
+        ${p.reviews
+          ? `<span class="rating-num">${p.rating.toFixed(1)}</span>${_starsHtml(p.rating)}<span class="rating-count">(${p.reviews})</span>`
+          : '<span class="rating-count">Henüz değerlendirme yok</span>'}
       </div>
       <div class="product-price-row">
         <div class="product-price-stack">
@@ -1020,8 +1021,6 @@ function openProduct(id) {
   const thumbsHtml = gallery.length > 1
     ? `<div class="modal-thumbs">${gallery.map((src, i) => `<button class="modal-thumb ${i === 0 ? 'active' : ''}" onclick="selectModalImage(${i})" aria-label="Görsel ${i + 1}">${renderImg(src, '', '1rem')}</button>`).join('')}</div>`
     : '';
-  const _mRevs = (State.productReviews || {})[p.id] || [];
-  const _mAvg  = _mRevs.length ? (_mRevs.reduce((s,r) => s + r.rating, 0) / _mRevs.length) : 0;
   const ribbon = getConditionRibbon(p);
   const mem = MEMBERSHIPS[State.membership];
   /* v2 (Ders 06): karar sırası yukarıdan aşağı: marka+ad → puan → fiyat → koşul satırı → adet →
@@ -1036,9 +1035,9 @@ function openProduct(id) {
       ${ribbon ? `<div class="modal-ribbon-row">${ribbon}</div>` : ''}
       <h2 class="modal-name"><span class="modal-brand">${p.brand}</span> ${pn(p)}</h2>
       <div class="modal-rating">
-        ${_mRevs.length
-          ? `<span class="rating-num">${_mAvg.toFixed(1)}</span>${_starsHtml(_mAvg)}<span class="rating-count">${_mRevs.length} Değerlendirme</span>`
-          : `<span class="rating-num muted">0.0</span>${_starsHtml(0)}<span class="rating-count">Henüz değerlendirme yok</span>`}
+        ${p.reviews
+          ? `<span class="rating-num">${p.rating.toFixed(1)}</span>${_starsHtml(p.rating)}<button class="rating-link" onclick="Yorumlar.git()">${p.reviews} Değerlendirme</button>`
+          : `${_starsHtml(0)}<span class="rating-count">Henüz değerlendirme yok</span>`}
       </div>
       <div class="modal-price-row">
         <span class="modal-price">${p.price.toLocaleString('tr-TR')} TL</span>
@@ -1081,8 +1080,9 @@ function openProduct(id) {
         <p class="modal-desc">${p.desc}</p>
       </div>
       ${_buildAIReviewHTML(p)}
-      ${_buildUserReviewsHTML(p)}
-    </div>`;
+    </div>
+    <section class="yorumlar" id="yorumlar"></section>`;
+  Yorumlar.ac(p);
   document.getElementById('product-overlay').classList.add('active');
   document.getElementById('product-modal').classList.add('open');
   document.body.style.overflow = 'hidden';
@@ -1418,7 +1418,7 @@ function openCompareModal() {
     { label: 'Ürün',     fn: p => `<div class="compare-product-head"><div class="compare-product-img">${p.img && p.img.startsWith('http') ? `<img src="${p.img}" style="width:60px;height:60px;object-fit:contain;border-radius:8px">` : p.img}</div><div class="compare-product-name">${pn(p)}</div><div class="compare-product-brand">${p.brand}</div></div>` },
     { label: 'Fiyat',    fn: p => `<div class="compare-price-cell">${p.price.toLocaleString('tr-TR')} TL${getDisplayOldPrice(p) ? `<div class="product-old-price" style="font-size:.72rem">${getDisplayOldPrice(p).toLocaleString('tr-TR')} TL</div>` : ''}</div>` },
     { label: 'İndirim',  fn: p => getDisplayOldPrice(p) ? `<span class="product-discount">%${Math.round((1-p.price/getDisplayOldPrice(p))*100)} İndirim</span>` : '—' },
-    { label: 'Puan',     fn: p => `<strong>${p.rating.toFixed(1)}</strong> ${_starsHtml(p.rating)}` },
+    { label: 'Puan',     fn: p => p.reviews ? `<strong>${p.rating.toFixed(1)}</strong> ${_starsHtml(p.rating)}` : '—' },
     { label: 'Yorum',    fn: p => `${p.reviews.toLocaleString('tr-TR')} değerlendirme` },
     { label: 'Kargo',    fn: p => p.price >= calcFreeShipThreshold() ? `<span style="color:var(--green);font-weight:600">Kargo Bedava</span>` : `${calcShippingCost()} TL` },
     { label: 'İşlem',    fn: p => `<button class="compare-add-btn" onclick="askPurposeThenAdd('${p.id}');closeCompareModal()">Sepete Ekle</button>` },
@@ -2353,8 +2353,8 @@ function _generateAIReview(p) {
   else if (p.rating >= 4.5) score += 2;
   else if (p.rating >= 4.0) score += 1;
 
-  if (p.reviews > 1000) score += 2;
-  else if (p.reviews > 300) score += 1;
+  if (p.reviews >= 8) score += 2;
+  else if (p.reviews >= 5) score += 1;
 
   if (discount >= 20) score += 2;
   else if (discount >= 8) score += 1;
@@ -2368,8 +2368,8 @@ function _generateAIReview(p) {
   if (p.rating >= 4.7) pros.push('Yüksek müşteri memnuniyeti');
   else if (p.rating >= 4.3) pros.push('İyi kullanıcı puanı');
 
-  if (p.reviews > 1000) pros.push(`${p.reviews.toLocaleString('tr-TR')} değerlendirme güvencesi`);
-  else if (p.reviews > 200) pros.push('Yeterli kullanıcı deneyimi var');
+  if (p.reviews >= 8) pros.push(`${p.reviews.toLocaleString('tr-TR')} değerlendirme güvencesi`);
+  else if (p.reviews >= 4) pros.push('Yeterli kullanıcı deneyimi var');
 
   if (discount >= 20) pros.push(`%${discount} ile güçlü indirim`);
   else if (discount > 0) pros.push(`%${discount} indirim mevcut`);
@@ -2377,7 +2377,7 @@ function _generateAIReview(p) {
   if (premiumBrands.has(p.brand)) pros.push(`${p.brand} marka güvencesi`);
 
   if (p.rating < 4.4) cons.push('Puan biraz daha yüksek olabilirdi');
-  if (p.reviews < 100) cons.push('Henüz sınırlı kullanıcı yorumu');
+  if (p.reviews < 3) cons.push('Henüz sınırlı kullanıcı yorumu');
   if (!oldPrice) cons.push('İndirim uygulanmıyor şu an');
   if (p.price > 3000 && score < 5) cons.push('Yüksek fiyat segmentinde yer alıyor');
   if (cons.length === 0) cons.push('Stok durumu yakından takip edilmeli');
@@ -2444,42 +2444,6 @@ function _buildAIReviewHTML(p) {
       <span class="ai-review-score-val">${r.score}/100</span>
     </div>
   </div>`;
-}
-
-function _buildUserReviewsHTML(p) {
-  const reviews = (State.productReviews || {})[p.id] || [];
-  if (reviews.length === 0) return `
-    <div class="user-reviews-section">
-      <div class="ur-header">
-        <span class="ur-title">Kullanıcı Yorumları</span>
-        <span class="ur-count-badge" style="color:var(--text-muted)">0 yorum</span>
-      </div>
-      <div class="ur-cards">
-        <div class="ur-card" style="text-align:center;color:var(--text-muted);padding:20px 0;font-size:.88rem">
-          Bu ürün için henüz yorum bulunamadı.
-        </div>
-      </div>
-    </div>`;
-  const stars = n => '★'.repeat(n) + '☆'.repeat(5 - n);
-  const avg = (reviews.reduce((s, r) => s + r.rating, 0) / reviews.length).toFixed(1);
-  const cards = reviews.map(r => `
-    <div class="ur-card">
-      <div class="ur-card-header">
-        ${_starsHtml(r.rating)}
-        <span class="ur-reviewer">${r.reviewer}</span>
-        <span class="ur-date">${new Date(r.timestamp).toLocaleDateString('tr-TR')}</span>
-      </div>
-      <p class="ur-comment">${r.comment}</p>
-      ${r.tags && r.tags.length ? `<div class="ur-tags">${r.tags.map(t => `<span class="ur-tag">${t}</span>`).join('')}</div>` : ''}
-    </div>`).join('');
-  return `
-    <div class="user-reviews-section">
-      <div class="ur-header">
-        <span class="ur-title">Kullanıcı Yorumları</span>
-        <span class="ur-count-badge">${reviews.length} yorum · ★ ${avg}</span>
-      </div>
-      <div class="ur-cards">${cards}</div>
-    </div>`;
 }
 
 function _vaStats() {
@@ -3093,7 +3057,7 @@ window.addEventListener('DOMContentLoaded', () => {
   _applyGenderTheme();
   logAction('ShopX yüklendi – Cinsiyet seçim ekranı gösterildi', 'system');
   _showNoSessionWarning(true);
-  fetch('/api/reviews').then(r => r.json()).then(d => { State.productReviews = d; }).catch(() => {});
+  Yorumlar.yukle = fetch('/api/reviews').then(r => r.json()).then(d => { State.productReviews = d; }).catch(() => {});
 });
 
 Object.assign(window, {
