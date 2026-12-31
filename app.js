@@ -1851,36 +1851,32 @@ function renderCheckoutStep(step) {
     body.innerHTML = `
       <h3 class="checkout-title">Ödeme</h3>
 
-      ${hasFinancial ? `
-      <div class="sim-section-title">Kayıtlı Kartınız</div>
       <div class="saved-card-wrap">
-        <div class="credit-card cc-${card.brandKey}">
+        <div class="credit-card cc-visa">
           <div class="cc-top-row">
-            <div class="cc-brand">${card.brandName}</div>
+            <div class="cc-brand">Visa</div>
             <div class="cc-chip-icon">▣</div>
           </div>
-          <div class="cc-number">•••• &nbsp;•••• &nbsp;•••• &nbsp;${card.last4}</div>
+          <div class="cc-number" id="cc-onizleme-no">•••• •••• •••• ••••</div>
           <div class="cc-bottom-row">
             <div class="cc-holder-block">
               <div class="cc-small-label">Kart Sahibi</div>
-              <div class="cc-small-val">${card.name}</div>
+              <div class="cc-small-val" id="cc-onizleme-ad">AD SOYAD</div>
             </div>
             <div class="cc-expiry-block">
               <div class="cc-small-label">Son Kullanma</div>
-              <div class="cc-small-val">${card.expiry}</div>
+              <div class="cc-small-val" id="cc-onizleme-skt">AA/YY</div>
             </div>
           </div>
         </div>
-        ${card.cardLimit > 0 ? `
+        ${_kartFormuHtml()}
+        ${hasFinancial && card.cardLimit > 0 ? `
         <div class="cc-limit-panel">
           <div class="cc-limit-row"><span>Kart Limiti</span><strong>${card.cardLimit.toLocaleString('tr-TR')} TL</strong></div>
           <div class="cc-limit-row"><span>Kullanılabilir</span><strong class="cc-available">${card.available.toLocaleString('tr-TR')} TL</strong></div>
           <div class="cc-limit-row highlight"><span>Bu Alışveriş</span><strong style="color:${pctColor}">${payable.toLocaleString('tr-TR')} TL</strong></div>
         </div>` : ''}
-      </div>` : `
-      <div class="sim-no-financial">
-        Finansal profil girilmedi — standart ödeme ile devam edilecek.
-      </div>`}
+      </div>
 
       <div class="sim-section-title">Sipariş Özeti</div>
       ${cartHTML}
@@ -1905,11 +1901,11 @@ function renderCheckoutStep(step) {
         <div class="sim-verdict" style="border-color:${pctColor}">${affordLabel}</div>
       </div>` : ''}
 
-      <button class="checkout-next-btn" onclick="processPayment()">
-        ${icon('lock', 16)} ${hasFinancial ? card.brandName + ' Kartla Öde' : 'Ödemeyi Tamamla'}
+      <button class="checkout-next-btn" onclick="submitCard()">
+        ${icon('lock', 16)} ${payable.toLocaleString('tr-TR')} TL Öde
       </button>
       <span class="checkout-back-link" onclick="renderCheckoutStep(2)">Geri Dön</span>`;
-    logAction(`Ödeme Adım 3: ${hasFinancial ? 'Kayıtlı kart gösterildi' : 'Finansal profil yok'} – Sepet: ${total.toLocaleString('tr-TR')} TL${pctLog !== null ? ', Gelir %' + pctLog : ''}`, 'cart');
+    logAction(`Ödeme Adım 3: Kart formu gösterildi${hasFinancial ? '' : ' (finansal profil yok)'} – Sepet: ${total.toLocaleString('tr-TR')} TL${pctLog !== null ? ', Gelir %' + pctLog : ''}`, 'cart');
   }
 }
 
@@ -1933,10 +1929,66 @@ function selectPaymentMethod(method) {
   logAction(`Ödeme yöntemi: ${method}`, 'cart');
 }
 
+/* Katılımcı kart bilgisini yazar ama kendi kartını değil: yalnızca ekranda verilen deney kartı
+   kabul edilir. Yazılan hiçbir rakam ya da ad saklanmaz, günlüğe veya sunucuya gitmez. */
+const DENEY_KARTI = { no: '4111 1111 1111 1111', skt: '12/30', cvv: '123' };
+
+function _kartFormuHtml() {
+  return `
+    <div class="deney-karti">
+      <strong>Deney kartınız</strong>
+      <span>Aşağıdaki bilgileri yazın. <b>Kendi kart bilgilerinizi girmeyin.</b></span>
+      <span class="deney-karti-no">${DENEY_KARTI.no}</span>
+      <span>Son kullanma: <b>${DENEY_KARTI.skt}</b> · CVV: <b>${DENEY_KARTI.cvv}</b></span>
+    </div>
+    <div class="checkout-form">
+      <div class="form-group"><label class="form-label" for="dk-no">Kart Numarası</label>
+        <input class="form-input" id="dk-no" inputmode="numeric" autocomplete="off" maxlength="19" placeholder="0000 0000 0000 0000" oninput="formatCard(this)" /></div>
+      <div class="form-group"><label class="form-label" for="dk-ad">Kart Üzerindeki İsim</label>
+        <input class="form-input" id="dk-ad" autocomplete="off" maxlength="30" placeholder="Takma bir ad yazabilirsiniz" oninput="document.getElementById('cc-onizleme-ad').textContent = this.value.toLocaleUpperCase('tr-TR') || 'AD SOYAD'" /></div>
+      <div class="form-row">
+        <div class="form-group"><label class="form-label" for="dk-skt">Son Kullanma</label>
+          <input class="form-input" id="dk-skt" inputmode="numeric" autocomplete="off" maxlength="5" placeholder="AA/YY" oninput="formatExpiry(this)" /></div>
+        <div class="form-group"><label class="form-label" for="dk-cvv">CVV</label>
+          <input class="form-input" id="dk-cvv" inputmode="numeric" autocomplete="off" maxlength="3" placeholder="000" oninput="this.value = this.value.replace(/\\D/g, '')" /></div>
+      </div>
+      <div class="kart-hata" id="kart-hata" role="alert"></div>
+    </div>`;
+}
+
+function _kartHatasi(msg, alan) {
+  document.getElementById('kart-hata').textContent = msg;
+  document.querySelectorAll('.checkout-form .form-input').forEach(e => e.classList.remove('hatali'));
+  if (alan) { const e = document.getElementById(alan); e.classList.add('hatali'); e.focus(); }
+}
+
 function formatCard(input) {
-  let v = input.value.replace(/\D/g, '');
-  v = v.match(/.{1,4}/g)?.join(' ') || v;
-  input.value = v;
+  let v = input.value.replace(/\D/g, '').slice(0, 16);
+  if (v.length === 16 && v !== DENEY_KARTI.no.replace(/\s/g, '')) {
+    input.value = v = '';
+    _kartHatasi('Bu numara deney kartıyla aynı değil, silindi. Lütfen yukarıdaki numarayı yazın.', 'dk-no');
+    logAction('Kart numarası deney kartıyla eşleşmedi', 'cart');
+  } else if (v) {
+    _kartHatasi('');
+  }
+  input.value = v.match(/.{1,4}/g)?.join(' ') || '';
+  document.getElementById('cc-onizleme-no').textContent = v.padEnd(16, '•').match(/.{4}/g).join(' ');
+}
+
+function formatExpiry(input) {
+  const v = input.value.replace(/\D/g, '').slice(0, 4);
+  input.value = v.length > 2 ? `${v.slice(0, 2)}/${v.slice(2)}` : v;
+  document.getElementById('cc-onizleme-skt').textContent = input.value || 'AA/YY';
+}
+
+function submitCard() {
+  const deger = id => document.getElementById(id).value.trim();
+  if (deger('dk-no') !== DENEY_KARTI.no) return _kartHatasi('Kart numarasını yukarıdaki gibi yazın.', 'dk-no');
+  if (!deger('dk-ad')) return _kartHatasi('Kart üzerindeki ismi yazın. Takma ad olabilir.', 'dk-ad');
+  if (deger('dk-skt') !== DENEY_KARTI.skt) return _kartHatasi(`Son kullanma tarihini ${DENEY_KARTI.skt} olarak yazın.`, 'dk-skt');
+  if (deger('dk-cvv') !== DENEY_KARTI.cvv) return _kartHatasi(`CVV'yi ${DENEY_KARTI.cvv} olarak yazın.`, 'dk-cvv');
+  logAction('Kart bilgisi girildi (deney kartı)', 'cart');
+  processPayment();
 }
 
 function processPayment() {
@@ -3069,7 +3121,7 @@ Object.assign(window, {
   toggleFavorite, openFavorites, closeFavorites,
   handleSearchInput, doSearch,
   openCheckout, closeCheckout, renderCheckoutStep, submitAddress,
-  selectPaymentMethod, formatCard, processPayment, clearCartAfterOrder,
+  selectPaymentMethod, formatCard, formatExpiry, submitCard, processPayment, clearCartAfterOrder,
   openHelp, closeHelp, switchHelpTab,
   openOrderTracking, closeOrderTracking, submitTracking,
   openInfoModal, closeInfoModal,

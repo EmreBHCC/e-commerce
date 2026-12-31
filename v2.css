@@ -555,3 +555,19 @@ body { font-size: 14px; line-height: 1.45; }
 .yr-bos { padding: 24px 0; color: #666; font-size: 14px; }
 .yr-daha { display: block; width: 100%; max-width: 320px; margin: 20px auto 0; height: 44px; border: 1px solid var(--accent); border-radius: 6px; background: #fff; color: var(--accent); font: 600 14px var(--font); cursor: pointer; }
 
+/* ── Kart formu ───────────────────────────────────────── */
+#cc-onizleme-no { white-space: nowrap; font-size: clamp(14px, 4.4vw, 19px); letter-spacing: 1px; }
+.deney-karti { display: flex; flex-direction: column; gap: 4px; margin-bottom: 16px; padding: 12px 14px; border: 1px dashed var(--accent); border-radius: 8px; background: #fff8f3; font-size: 13px; color: #333; }
+.deney-karti-no { font-size: 18px; font-weight: 700; letter-spacing: 1px; user-select: none; }
+.form-input.hatali { border-color: var(--c-sale); }
+.kart-hata { color: var(--c-sale); font-size: 13px; }
+.kart-hata:empty { display: none; }
+@media (max-width: 768px) {
+  .yorumlar { padding: 22px 16px 32px; }
+  .yr-ozet { gap: 18px; }
+  .yr-puan strong { font-size: 32px; }
+  .yr-puan .stars { font-size: 16px; }
+  .yr-sirala { margin-left: 0; width: 100%; height: 44px; font-size: 16px; }
+  .rating-link { min-height: 32px; }
+}
+
