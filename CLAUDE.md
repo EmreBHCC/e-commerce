@@ -53,6 +53,57 @@ python server.py        # ya da app.bat — Flask + Socket.IO, 0.0.0.0:5000, deb
   (`_generateAIReview`).
 - **Loglama:** `logAction(msg, type)`. Her şey buradan geçer, socket ile sunucuya gider.
 
+## EEG modu
+
+`deney_programi.json` içinde `eeg_modu: true` iken 15 dakikalık uyaran çizelgesi çalışır. `false`
+yapılırsa mağaza eski davranışına döner (kendiliğinden flaş popup, dönen banner).
+
+- **Zamanlama** `deney.py` (sunucu), **gösterim ve "ekrana geldi" saati** `deney.js` (mağaza),
+  **panel kartı** `admin-deney.js`. Olay kodları, metinler ve süreler `deney_programi.json` içinde.
+- İşaret, uyaran ekrana çizildikten sonra damgalanır ve LSL (`ShopX_Markers`) ile UDP'ye
+  (`127.0.0.1:1000`, Unicorn Recorder) yazılır.
+- **Mağaza başka bilgisayarda açılabilir** (`http://<sunucu IP>:5000`). Sayfa 20 saniyede bir sunucu
+  saatini sorar (`saatEsitle`), işaretler ve günlük zamanları sunucu saatiyle yazılır. Sunucu, panel,
+  Unicorn Recorder ve LabRecorder aynı bilgisayarda kalmalı.
+- Aynı anda **tek** mağaza ekranı açık olmalı: ikinci ekran hazırlık işaretlerini çift yazar. Sunucu
+  açılışta bu bilgisayarda da bir mağaza sekmesi açar, onu kapat. Panel ekran sayısını gösterir.
+- UDP'de damga yoktur, varış anı geçerlidir. Analizde LSL kaydını esas al.
+- Akış: panelde kodu yaz, "Deneyi başlat" → katılımcı rehberi (`REHBER`, `deney.js`) tek başına izler:
+  göz kırpma → diş sıkma → bekleme → gözler kapalı → artı → profil → "Alışverişe başla" (T = 0)
+  → 15:00'te ESC ya da "Bitir" (basılmazsa 2 dakika sonra kendiliğinden biter) → "Deneyi bitir".
+- **Katılımcı odada yalnızdır:** yönergeler ekranda yazar. Tek ses, gözler kapalı adımı bitince
+  çalar ve 104 işaretinden sonradır.
+- **LabRecorder oturumla birlikte başlar ve durur** (`deney.LabRecorder`, port 22345, "Enable RCS" açık
+  olmalı). Dosya adı katılımcı kodundan gelir. LabRecorder kapalıysa panel uyarır, oturum yine sürer.
+- **Elle gönderilenler** de işaretlenir (`ELLE`, `deney.js`): 100 + programdaki kod.
+- Elle duyuru ve bildirim, işaretliyse indirim koşulundan bir ürünle çıkar (`_firsatUrunu`). Başka
+  koşulun ürünü kullanılmaz. Çizelgede ürünü `urun` alanı belirler: 15 kontrol, 20 kıtlık,
+  38 indirim koşulundan; 25 sepete son eklenen (sepet boşsa ürünsüz). Levent'in kararı, 2026-12-31.
+- **Oturum bitince** panel tüm dışa aktarmaları `data/denekler/<denek>_<başlangıç>/` içine yazdırır
+  (`saveSessionFolder`): oturum.json, oturum.csv, kategoriler.json, kategoriler.xlsx, davranis.csv.
+  EEG (`.xdf`) LabRecorder'ın klasöründe kalır.
+- **Davranış izi** (`iz.js`): dokunma, tıklama, kaydırma, fare, bekleme, ürünün ekranda kalması.
+  `data/davranis/<kod>_<zaman>.csv` ve LSL `ShopX_Davranis`. Yazılan metin kaydedilmez, yalnızca alan adı.
+- Mağazayı panelden **ayrı pencerede** aç. Arka plandaki sekmede uyaran çizilmez, panel uyarır.
+- Mağaza çalışırken yenilenirse program o sayfada sürmez, kalan uyaranlar gösterilmez.
+- Hızlı deneme: `SHOPX_PROGRAM_HIZI=30` ortam değişkeni. Panel kırmızı uyarı gösterir.
+- Hazırlık adımlarının kalan süresi panelde görünür. Katılımcı sayacı yalnızca ilk üç adımda görür:
+  artı ekranındaki sayaç bakışı kaydırırdı.
+- EEG modunda reloader kapalıdır: `.py` değişikliği için sunucuyu yeniden başlat.
+
+| Kod | Olay | Kod | Olay |
+| --- | --- | --- | --- |
+| 1 / 99 | Görev başladı / bitti | 50 | Sepete ekle tıklandı |
+| 15, 20, 25 | Nötr, kıtlık, son aciliyet bildirimi | 55 | Satın alma nedeni onaylandı |
+| 30 / 39 | Flaş indirim açıldı / kapandı | 70 | Bütçe uyarısı |
+| 35, 40 | Banner: flaş indirim, çok satanlar | 71 | Sepet açıldı (çizelge) |
+| 38 | Süreli duyuru | 80 | Bağlantı kesintisi |
+| 98, 97, 96 | Kalibrasyon: göz kırpma, diş sıkma, bekleme | 101–102, 103–104 | Artıya bakış, gözler kapalı |
+| 90 | Test işareti (yalnızca panelden) | 115 / 138 | Elle: bildirim / duyuru |
+| 130 / 139 | Elle: flaş popup aç / kapat | 180 / 181 | Elle: bağlantı kes / geri al |
+| 134, 135, 140 | Elle: banner slayt 1, 2, 3 | 136 / 137 | Elle: banner önceki / sonraki |
+| 171, 172, 173 | Elle: sepet, ödeme, yardım aç | 174 / 175 | Elle: ana sayfa / yukarı kaydır |
+
 ## Deney düzeni (değiştirmeden önce anla)
 
 **Oturum yaşam döngüsü:**
@@ -83,8 +134,11 @@ açık/koyu modu.
   karşılaştırılabilirliği belirler. Değişecekse bilerek, Emre/Levent'e söyleyerek.
 - **Koşullar arasında sızıntı yaratma.** Bir koşulun sinyali (indirim rozeti, kıtlık mesajı,
   sosyal kanıt sayısı) başka koşuldaki ürünlerde görünmemeli. Kontrol ürünü "nötr" kalmalı.
-  Bilinen ihlal: kart ve modal puanları tüm koşullarda farklı kaynaklardan geliyor
-  (`YAPILACAKLAR.md`).
+- **Puanın tek kaynağı `reviews/`** (`yorumlar.js`, Levent'in kararı, 2026-12-31). Kart, modal,
+  karşılaştırma ve asistan aynı puanı gösterir. Bu tarihten önceki deneklerin kartlarında DummyJSON
+  puanı vardı, iki dönemin verisini doğrudan karşılaştırma.
+- **Kart formu yalnızca ekranda verilen deney kartını kabul eder** (`DENEY_KARTI`). Yazılan rakam ve
+  ad günlüğe ya da sunucuya gönderilmez. Bu kuralı gevşetme.
 - **`data/` ve `reviews/` gerçek denek verisi.** Silme, üzerine yazma, test verisiyle kirletme.
   Admin'deki "Logları Temizle" `logs.json`'ı boşaltır. Oturum silme `sessions.json`'dan
   kalıcı olarak kaldırır.

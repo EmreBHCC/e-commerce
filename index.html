@@ -26,7 +26,6 @@
         </button>
 
         <div class="gs-logo">
-            <span class="gs-logo-icon">🛍</span>
             <span class="gs-logo-text">Shop<strong>X</strong></span>
         </div>
         <p class="gs-tagline">Devam etmek için birkaç bilgi paylaş</p>
@@ -43,12 +42,12 @@
             </div>
             <div class="gs-stat-sep"></div>
             <div class="gs-stat">
-                <span class="gs-stat-num">🔒</span>
+                <span class="gs-stat-num gs-stat-simge"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg></span>
                 <span class="gs-stat-lbl">Güvenli Ödeme</span>
             </div>
             <div class="gs-stat-sep"></div>
             <div class="gs-stat">
-                <span class="gs-stat-num">🚚</span>
+                <span class="gs-stat-num gs-stat-simge"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 18V6H2v12h3M14 9h4l4 4v5h-3M9 18h6"/><circle cx="7" cy="18" r="2"/><circle cx="17" cy="18" r="2"/></svg></span>
                 <span class="gs-stat-lbl">Ücretsiz Kargo</span>
             </div>
         </div>
@@ -61,7 +60,7 @@
                     aria-label="Kadın">
                     <span class="gc-shape gc-s1"></span>
                     <span class="gc-shape gc-s2"></span>
-                    <span class="gc-emoji">👩</span>
+                    <span class="gc-simge"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="9" r="5.5"/><path d="M12 14.5V22M8.5 18.5h7"/></svg></span>
                     <span class="gc-body">
                         <span class="gc-title">Kadın</span>
                         <span class="gc-cta">Devam Et →</span>
@@ -72,7 +71,7 @@
                     aria-label="Erkek">
                     <span class="gc-shape gc-s1"></span>
                     <span class="gc-shape gc-s2"></span>
-                    <span class="gc-emoji">👨</span>
+                    <span class="gc-simge"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="10" cy="14" r="5.5"/><path d="M14 10l6-6M15 4h5v5"/></svg></span>
                     <span class="gc-body">
                         <span class="gc-title">Erkek</span>
                         <span class="gc-cta">Devam Et →</span>
@@ -84,13 +83,11 @@
 
         <div id="gender-step-2" class="gender-step hidden">
             <div class="budget-screen">
-                <div class="budget-icon" id="budget-gender-icon">💳</div>
-                <h2 class="budget-title">Finansal Profilin 👋</h2>
+                <h2 class="budget-title">Finansal Profilin</h2>
                 <p class="budget-subtitle">Harcama limitin aylık gelirine göre otomatik hesaplanır</p>
 
                 <div class="gs-financial-section">
                     <div class="gs-fin-header">
-                        <span class="gs-fin-icon">📊</span>
                         <div class="gs-fin-header-text">
                             <div class="gs-fin-title">Gelir &amp; Gider Bilgilerin</div>
                             <div class="gs-fin-sub">Net gelirin = Maaş − Kredi ödemesi − Sabit giderler</div>
@@ -237,18 +234,19 @@
 
         <main class="main-content" id="main-content">
             
-            <div id="home-view">
-                <section class="hero-section" id="hero-section">
-                    <div class="banner-slider" id="banner-slider">
-                        <div class="banner-slides" id="banner-slides"></div>
-                        <button class="slider-btn prev" id="slider-prev" onclick="slideBanner(-1)"
-                            aria-label="Önceki">&#8249;</button>
-                        <button class="slider-btn next" id="slider-next" onclick="slideBanner(1)"
-                            aria-label="Sonraki">&#8250;</button>
-                        <div class="slider-dots" id="slider-dots"></div>
-                    </div>
-                </section>
+            <!-- home-view dışında: "Tüm Ürünler" açılışında da görünür (banner uyaranları, kod 35 ve 40) -->
+            <section class="hero-section" id="hero-section">
+                <div class="banner-slider" id="banner-slider">
+                    <div class="banner-slides" id="banner-slides"></div>
+                    <button class="slider-btn prev" id="slider-prev" onclick="slideBanner(-1)"
+                        aria-label="Önceki">&#8249;</button>
+                    <button class="slider-btn next" id="slider-next" onclick="slideBanner(1)"
+                        aria-label="Sonraki">&#8250;</button>
+                    <div class="slider-dots" id="slider-dots"></div>
+                </div>
+            </section>
 
+            <div id="home-view">
                 <section class="flash-sale-section" id="flash-sale">
                     <div class="container">
                         <div class="flash-header">
@@ -671,6 +669,9 @@
     </div>
 
     <script src="https://cdn.socket.io/4.7.5/socket.io.min.js"></script>
+    <script src="deney.js"></script>
+    <script src="yorumlar.js"></script>
+    <script src="iz.js"></script>
     <script src="app.js"></script>
 </body>
 

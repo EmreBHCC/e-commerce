@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&family=Inter:wght@300;400;500;600;700;800;900&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="admin.css?v=2" />
+  <link rel="stylesheet" href="admin.css?v=6" />
 </head>
 <body>
 
@@ -104,6 +104,41 @@
 
     <!-- ── TAB: CONTROL ──────────────────────────────────── -->
     <section class="tab-content" id="tab-control">
+      <div class="control-card" id="deney-kart" style="display:none">
+        <div class="control-card-header">
+          <span class="control-card-icon">🧠</span>
+          <div>
+            <div class="control-card-title">EEG Deney Programı</div>
+            <div class="control-card-sub" id="deney-saat">—</div>
+          </div>
+        </div>
+        <div id="deney-durum"></div>
+        <div class="deney-dugmeler">
+          <input class="ctrl-input" id="deney-ad" placeholder="Katılımcı kodu (örn. K01)" autocomplete="off" onkeydown="if (event.key === 'Enter') deneyOturum()" />
+          <button class="action-btn primary" id="deney-oturum" onclick="deneyOturum()">Deneyi başlat</button>
+        </div>
+        <div id="deney-hazirlik"></div>
+        <div class="deney-alt">
+          <table class="deney-tablo"><tbody id="deney-cizelge"></tbody></table>
+          <div class="deney-son"><strong>Son işaretler</strong><div id="deney-son"></div></div>
+        </div>
+        <details class="deney-elle">
+          <summary>Elle yönet (normalde gerekmez)</summary>
+          <div class="deney-dugmeler">
+            <button class="action-btn secondary" onclick="deneyKomut('test')">Test işareti (90)</button>
+            <button class="action-btn secondary" data-hazirlik="goz_kirpma" onclick="deneyKomut('goz_kirpma')">Göz kırpma</button>
+            <button class="action-btn secondary" data-hazirlik="dis_sikma" onclick="deneyKomut('dis_sikma')">Diş sıkma</button>
+            <button class="action-btn secondary" data-hazirlik="bekleme" onclick="deneyKomut('bekleme')">Bekleme</button>
+            <button class="action-btn secondary" data-hazirlik="goz_kapali" onclick="deneyKomut('goz_kapali')">Gözler kapalı</button>
+            <button class="action-btn secondary" data-hazirlik="goz_acik" onclick="deneyKomut('goz_acik')">Artıya bakış</button>
+            <button class="action-btn secondary" data-hazirlik onclick="deneyKomut('atla')">Hazırlığı atla</button>
+            <button class="action-btn secondary" data-hazirlik onclick="deneyKomut('baslat')">Alışverişi başlat</button>
+            <button class="action-btn danger" id="deney-bitir" onclick="deneyKomut('bitir')">Alışverişi bitir</button>
+          </div>
+        </details>
+      </div>
+
+      <p class="deney-not">Aşağıdan elle gönderdikleriniz de EEG kaydına işlenir (100 üstü kodlar: 130 flaş popup, 115 bildirim, 138 duyuru, 180 internet kesme…).</p>
       <div class="control-grid">
 
         <div class="control-card">
@@ -144,6 +179,7 @@
           </div>
           <div class="control-card-body">
             <input class="ctrl-input" id="toast-message" placeholder="Mesaj yazın..." value="🎉 Özel fırsatınız var!" />
+            <label class="ctrl-onay"><input type="checkbox" id="toast-urunlu" checked /> İndirimli bir ürünle göster</label>
             <div class="ctrl-row">
               <select class="ctrl-select" id="toast-type">
                 <option value="success">✅ Başarı</option>
@@ -166,6 +202,7 @@
           <div class="control-card-body">
             <input class="ctrl-input" id="popup-title" placeholder="Başlık" value="🔥 Süreli Fırsat!" />
             <textarea class="ctrl-textarea" id="popup-body" placeholder="İçerik">Bu fırsat sadece 5 dakika geçerlidir! Hemen sepete ekleyin.</textarea>
+            <label class="ctrl-onay"><input type="checkbox" id="popup-urunlu" checked /> İndirimli bir ürünle göster</label>
             <button class="action-btn primary" onclick="sendCustomPopup()">📢 Popup Gönder</button>
           </div>
         </div>
@@ -313,6 +350,7 @@
 
   <script src="https://cdn.socket.io/4.7.5/socket.io.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
-  <script src="admin.js?v=5"></script>
+  <script src="admin.js?v=8"></script>
+  <script src="admin-deney.js?v=4"></script>
 </body>
 </html>

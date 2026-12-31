@@ -2,6 +2,9 @@
 
 ## Kart puanı ile modal puanı tutarsız
 
+**ÇÖZÜLDÜ (2026-12-31, `eeg-experiment-mode`):** Levent (a) seçeneğine karar verdi. Her yerde katılımcı
+yorumlarının ortalaması görünüyor, yorumu olmayan üründe puan yok. Aşağısı eski durumun kaydı.
+
 **Durum (2026-10-13, `experiment-conditions` dalı):** Aynı ürün, ürün kartında ve ürün
 modalında farklı puan gösteriyor.
 
@@ -44,3 +47,24 @@ puan sinyali tüm koşullarda zaten açık ve tutarsız. Bu, koşullar arası fa
 **Bitti sayılması için:** Yorumu olan bir ürün (örn. `dj_163`) ile olmayan bir ürün
 (örn. `dj_162`) için kart, modal, karşılaştırma ve asistan aynı puanı/yorum sayısını gösteriyor.
 Tarayıcıda dört koşulun her birinden bir üründe kontrol edildi.
+
+## EEG programında karar bekleyenler
+
+Kod, belgelerdeki çizelgeyi uygular. Aşağıdakiler araştırma kararı, `deney_programi.json` ya da
+kod buna göre değişir.
+
+- [ ] **Hazırlık süresi:** TİK sunumunda 30 sn, tez bölümünde 2 dk. Şu an 30 sn.
+- [ ] **Koşul tanımı:** ShopX'te koşul ürüne bağlı (aynı anda dördü ekranda), çizelgede ise zamana
+      bağlı. Analizde hangisi "koşul" sayılacak?
+- [ ] **Banner görünürlüğü:** Denek başka sayfadaysa ya da aşağı kaydırdıysa banner'ı görmez. İşaret
+      yine yazılır, günlükte `[Görünür: hayır]` olur. Bu denemeler dışlanacak mı?
+- [ ] **Süreli duyuru:** Denek "Tamam"a basana kadar ekranı kaplar. Kendiliğinden kapansın mı?
+- [ ] **Son aciliyet (25):** Sepet boşsa da "Sepetindeki ürünler tükenebilir" gösterilir.
+- [ ] **Flaş indirim fiyatı:** Popup'taki fiyat sepete yansımıyor, ürün normal fiyatla ekleniyor.
+- [ ] **Bildirim süresi:** Bildirimler 3,2 sn sonra kayboluyor. EEG penceresi için yeterli mi?
+- [ ] **Gecikme ölçümü:** Ekran ile EEG arasındaki gerçek gecikme cihazla ölçülmedi.
+
+## Dinlenim süresi belgelerde farklı
+
+Tez yöntem bölümü göz açık ve göz kapalı dinlenim için 2'şer dakika, TİK 3 sunumu (slayt 26) 30'ar
+saniye diyor. Program 30 saniye kullanıyor (`deney_programi.json`, `hazirlik`). Karar Emre'nin.

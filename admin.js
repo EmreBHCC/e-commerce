@@ -134,6 +134,9 @@ function stopSubjectSession(silent = false) {
     return;
   }
 
+  if (!silent && window.deneySuruyor?.() &&
+      !confirm('EEG programı hâlâ çalışıyor. Oturum yine de durdurulsun mu?')) return;
+
   const sess = getSession(Admin.activeSessionId);
   if (sess) {
     const now = new Date();
@@ -147,6 +150,11 @@ function stopSubjectSession(silent = false) {
   clearInterval(Admin.activeSessionTimer);
   Admin.activeSessionTimer = null;
   const stoppedName = sess?.name || Admin.activeSessionId;
+  /* Bitiş kaydı (99) mağazadan birazdan gelir; yeni oturum hemen açılıyorsa beklenmez */
+  Admin.closingSessionId = Admin.activeSessionId;
+  const closingId = Admin.activeSessionId;
+  if (silent) saveSessionFolder(closingId);
+  else setTimeout(() => { Admin.closingSessionId = null; saveSessionFolder(closingId); }, 2500);
   Admin.activeSessionId = null;
 
   const card = document.getElementById('active-session-card');
@@ -182,9 +190,10 @@ function updateActiveBadge(name) {
 }
 
 function appendLogToActiveSession(entry) {
-  if (!Admin.activeSessionId) return;
-  const sess = getSession(Admin.activeSessionId);
-  if (!sess || sess.status !== 'running') return;
+  const sessId = Admin.activeSessionId || (entry.lsl === 99 ? Admin.closingSessionId : null);
+  if (!sessId) return;
+  const sess = getSession(sessId);
+  if (!sess || (sess.status !== 'running' && sessId !== Admin.closingSessionId)) return;
   sess.logs.push(entry);
   if (sess.stats[entry.type] !== undefined) sess.stats[entry.type]++;
   upsertSession(sess);
@@ -247,6 +256,7 @@ function refreshSubjectList() {
           <button class="action-btn secondary" onclick="exportSessionCSV('${sess.id}')">📊 CSV</button>
           <button class="action-btn secondary" onclick="exportSessionByCategory('${sess.id}','json')">🗂 Kategori JSON</button>
           <button class="action-btn secondary" onclick="exportSessionByCategory('${sess.id}','xlsx')">📗 Kategori Excel</button>
+          <button class="action-btn secondary" onclick="saveSessionFolder('${sess.id}')">📁 Klasöre kaydet</button>
           ${!isActive ? `<button class="action-btn danger" onclick="deleteSession('${sess.id}')">🗑</button>` : ''}
         </div>
       </div>`;
@@ -338,15 +348,18 @@ function exportSession(id) {
   showAdminToast('⬇ JSON indirildi', 'success');
 }
 
+function _sessionCSV(sess) {
+  const header = 'Zaman,Tip,Mesaj,Cinsiyet,Sepet,ZamanDamgasi,LSLKodu';
+  const rows = sess.logs.map(l =>
+    `"${l.time}","${l.type}","${(l.msg||'').replace(/"/g,'""')}","${l.gender||''}","${l.cartSize||0}","${l.timestamp||''}","${l.lsl||''}"`
+  );
+  return [header, ...rows].join('\n');
+}
+
 function exportSessionCSV(id) {
   const sess = getSession(id);
   if (!sess) return;
-  const header = 'Zaman,Tip,Mesaj,Cinsiyet,Sepet';
-  const rows = sess.logs.map(l =>
-    `"${l.time}","${l.type}","${(l.msg||'').replace(/"/g,'""')}","${l.gender||''}","${l.cartSize||0}"`
-  );
-  const csv = [header, ...rows].join('\n');
-  downloadText(csv, `shopx-${slugify(sess.name)}-${id.slice(-8)}.csv`, 'text/csv');
+  downloadText(_sessionCSV(sess), `shopx-${slugify(sess.name)}-${id.slice(-8)}.csv`, 'text/csv');
   showAdminToast('📊 CSV indirildi', 'success');
 }
 
@@ -366,14 +379,14 @@ function exportAllSessions() {
 function exportAllSessionsCSV() {
   const sessions = loadSessions();
   if (!sessions.length) { showAdminToast('⚠️ Kayıtlı oturum yok', 'warning'); return; }
-  const header = 'OturumID,Denek,OturumBaşlangıç,OturumBitiş,Süre(sn),Zaman,Tip,Mesaj,Cinsiyet,Sepet';
+  const header = 'OturumID,Denek,OturumBaşlangıç,OturumBitiş,Süre(sn),Zaman,Tip,Mesaj,Cinsiyet,Sepet,ZamanDamgasi,LSLKodu';
   const rows = [];
   sessions.forEach(sess => {
     if (!sess.logs.length) {
-      rows.push(`"${sess.id}","${sess.name}","${sess.startTimeDisplay}","${sess.endTimeDisplay||''}","${sess.durationSecs||0}","","","","",""`);
+      rows.push(`"${sess.id}","${sess.name}","${sess.startTimeDisplay}","${sess.endTimeDisplay||''}","${sess.durationSecs||0}","","","","","","",""`);
     } else {
       sess.logs.forEach(l => {
-        rows.push(`"${sess.id}","${sess.name}","${sess.startTimeDisplay}","${sess.endTimeDisplay||''}","${sess.durationSecs||0}","${l.time}","${l.type}","${(l.msg||'').replace(/"/g,'""')}","${l.gender||''}","${l.cartSize||0}"`);
+        rows.push(`"${sess.id}","${sess.name}","${sess.startTimeDisplay}","${sess.endTimeDisplay||''}","${sess.durationSecs||0}","${l.time}","${l.type}","${(l.msg||'').replace(/"/g,'""')}","${l.gender||''}","${l.cartSize||0}","${l.timestamp||''}","${l.lsl||''}"`);
       });
     }
   });
@@ -435,7 +448,33 @@ function _deriveFlashSummary(items) {
 }
 
 // İlk eşleşen kategori kazanır; sıra önemlidir. `sub` = Alt Kategori, `cols/fn` = ek sütunlar.
+const _num = s => Number(s.replace(',', '.'));
 const EXPORT_CATEGORIES = [
+  { key: 'eeg_isaretleri', label: 'EEG İşaretleri', test: l => !!l.lsl,
+    sub: m => _restOf(m).replace(/\s*\[Görünür:.*$/, ''),
+    cols: ['Kod', 'ZamanDamgasi', 'Görünür mü'], fn: l => [l.lsl, l.timestamp || '', ((l.msg || '').match(/\[Görünür: ([^\]]+)\]/) || [])[1] || ''] },
+  { key: 'dokunma', label: 'Dokunma ve Tıklama', test: l => /^(Dokunma|Tıklama): /.test(l.msg || ''),
+    cols: ['Hedef', 'X', 'Y', 'Ekran'], fn: l => {
+      const m = (l.msg || '').match(/^[^:]+: (.*) \((-?\d+), (-?\d+)\) – (.*)$/);
+      return m ? [m[1], Number(m[2]), Number(m[3]), m[4]] : ['', '', '', ''];
+    } },
+  { key: 'kaydirma', label: 'Kaydırma', test: l => /^Kaydırma: /.test(l.msg || ''),
+    cols: ['Başlangıç(%)', 'Bitiş(%)', 'Süre(sn)', 'Ekran'], fn: l => {
+      const m = (l.msg || '').match(/%(-?\d+) → %(-?\d+) \(([\d,]+) sn\) – (.*)$/);
+      return m ? [Number(m[1]), Number(m[2]), _num(m[3]), m[4]] : ['', '', '', ''];
+    } },
+  { key: 'hareketsiz_bekleme', label: 'Hareketsiz Bekleme', test: l => /^Bekleme: /.test(l.msg || ''),
+    cols: ['Süre(sn)', 'Ekran'], fn: l => {
+      const m = (l.msg || '').match(/^Bekleme: ([\d,]+) sn hareketsiz – (.*)$/);
+      return m ? [_num(m[1]), m[2]] : ['', ''];
+    } },
+  { key: 'urun_detayinda_kalma', label: 'Ürün Detayında Kalma', test: l => /^Ürün detayında kalma: /.test(l.msg || ''),
+    cols: ['Ürün', 'Süre(sn)', 'Koşul'], fn: l => {
+      const m = (l.msg || '').match(/^Ürün detayında kalma: ([\d,]+) sn – (.*?)(?: \[Koşul:.*)?$/);
+      return m ? [m[2], _num(m[1]), _condOf(l.msg)] : ['', '', ''];
+    } },
+  { key: 'firsat_urunleri', label: 'Mesajdaki Ürünler', test: l => /^(Bildirim|Duyuru) ürünü/.test(l.msg || ''),
+    cols: ['Ürün', 'Koşul'], fn: l => [_normName(_restOf(l.msg)), _condOf(l.msg)] },
   { key: 'flas_indirim', label: 'Flaş İndirim', test: l => /^Flaş indirim/.test(l.msg || ''),
     sub: m => /gösterildi/.test(m) ? 'Gösterildi' : /kapatıldı/.test(m) ? 'Kapatıldı' : 'Tıklandı (sepete eklendi)',
     cols: ['Ürün'], fn: l => [/^Flaş indirim pop-up kapatıldı/.test(l.msg || '') ? '' : _restOf(l.msg)] },
@@ -444,10 +483,10 @@ const EXPORT_CATEGORIES = [
     cols: ['Kaydırma(%)'], fn: l => { const m = (l.msg || '').match(/%(\d+)/); return [m ? Number(m[1]) : '']; } },
   { key: 'hesap', label: 'Hesap', test: l => /^(Giriş yapıldı|Kayıt olundu|Hesabım açıldı)/.test(l.msg || ''),
     sub: m => /^Giriş/.test(m) ? 'Giriş yapıldı' : /^Kayıt/.test(m) ? 'Hesap açıldı (kayıt)' : 'Hesabım sayfası açıldı' },
-  { key: 'bekleme_suresi', label: 'Bekleme Süresi', test: l => /^Ürün üzerinde \d+s beklendi/.test(l.msg || ''),
+  { key: 'bekleme_suresi', label: 'Bekleme Süresi', test: l => /^Ürün üzerinde [\d.]+s beklendi/.test(l.msg || ''),
     sub: () => 'Ürün üzerinde bekleme',
     cols: ['Ürün', 'Süre(sn)', 'Koşul'], fn: l => {
-      const m = (l.msg || '').match(/^Ürün üzerinde (\d+)s beklendi: (.*)$/);
+      const m = (l.msg || '').match(/^Ürün üzerinde ([\d.]+)s beklendi: (.*)$/);
       return [m ? _normName(m[2]) : '', m ? Number(m[1]) : '', _condOf(l.msg)];
     } },
   { key: 'urun_goruntuleme', label: 'Ürün Görüntüleme', test: l => /^Ürün görüntülendi/.test(l.msg || ''),
@@ -515,30 +554,57 @@ function _sessionsForExport(ids) {
   return list;
 }
 
-function exportByCategoryJSON(ids, filename) {
-  const sessions = _sessionsForExport(ids);
-  if (!sessions) return;
+function _categoryJSON(sessions) {
   const out = { exportedAt: new Date().toISOString(), sessions: sessions.map(s => ({ id: s.id, name: s.name })), categories: {} };
   buildExportSheets(sessions).forEach(sh => {
     out.categories[sh.key] = { label: sh.label, count: sh.rows.length,
       logs: sh.rows.map(r => Object.fromEntries(sh.cols.map((c, i) => [c, r[i]]))) };
   });
-  downloadJSON(out, filename);
+  return out;
+}
+
+function exportByCategoryJSON(ids, filename) {
+  const sessions = _sessionsForExport(ids);
+  if (!sessions) return;
+  downloadJSON(_categoryJSON(sessions), filename);
   showAdminToast('⬇ Kategorili JSON indirildi', 'success');
 }
 
-function exportByCategoryExcel(ids, filename) {
-  if (typeof XLSX === 'undefined') { showAdminToast('⚠️ Excel kütüphanesi yüklenemedi (internet gerekli)', 'warning'); return; }
-  const sessions = _sessionsForExport(ids);
-  if (!sessions) return;
+function _categoryExcel(sessions) {
   const wb = XLSX.utils.book_new();
   buildExportSheets(sessions).forEach(sh => {
     const ws = XLSX.utils.aoa_to_sheet([sh.cols, ...sh.rows]);
     ws['!cols'] = sh.cols.map((h, i) => ({ wch: h === 'Mesaj' ? 60 : /^(Ürün|Sonuç|Amaç|Alt Kategori)$/.test(h) ? 28 : i < 2 ? 18 : 14 }));
     XLSX.utils.book_append_sheet(wb, ws, sh.label);
   });
-  XLSX.writeFile(wb, filename);
+  return wb;
+}
+
+function exportByCategoryExcel(ids, filename) {
+  if (typeof XLSX === 'undefined') { showAdminToast('⚠️ Excel kütüphanesi yüklenemedi (internet gerekli)', 'warning'); return; }
+  const sessions = _sessionsForExport(ids);
+  if (!sessions) return;
+  XLSX.writeFile(_categoryExcel(sessions), filename);
   showAdminToast('📗 Kategorili Excel indirildi', 'success');
+}
+
+/* Oturum dosyalarını data/denekler/<denek>_<başlangıç>/ içine yazar (sunucu davranış izini de ekler) */
+async function saveSessionFolder(id) {
+  const sess = getSession(id);
+  if (!sess) return;
+  const excel = typeof XLSX !== 'undefined' && sess.logs.length
+    ? XLSX.write(_categoryExcel([sess]), { type: 'base64', bookType: 'xlsx' }) : null;
+  try {
+    const r = await fetch(`/api/denekler/${id}`, {
+      method: 'PUT', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name: sess.name, startTime: sess.startTime, oturum: sess, csv: _sessionCSV(sess), kategori: _categoryJSON([sess]), excel }),
+    });
+    if (!r.ok) throw new Error(`sunucu ${r.status} yanıtı verdi`);
+    const { klasor, dosyalar } = await r.json();
+    showAdminToast(`📁 ${klasor} klasörüne ${dosyalar.length} dosya kaydedildi${excel ? '' : ' (Excel oluşturulamadı)'}`, excel ? 'success' : 'warning');
+  } catch (e) {
+    showAdminToast(`⚠️ "${sess.name}" klasöre kaydedilemedi: ${e.message}. Denekler sekmesinden yeniden deneyin.`, 'error');
+  }
 }
 
 function exportSessionByCategory(id, fmt) {
@@ -708,7 +774,7 @@ function sendToast() {
   const msg = document.getElementById('toast-message').value.trim();
   const toastType = document.getElementById('toast-type').value;
   if (!msg) { showAdminToast('⚠️ Mesaj girin', 'warning'); return; }
-  socket.emit('command', { cmd: 'SHOW_TOAST', msg, toastType });
+  socket.emit('command', { cmd: 'SHOW_TOAST', msg, toastType, urunlu: document.getElementById('toast-urunlu').checked });
   showAdminToast('💬 Toast gönderildi', 'success');
 }
 
@@ -716,7 +782,7 @@ function sendCustomPopup() {
   const title = document.getElementById('popup-title').value.trim();
   const body  = document.getElementById('popup-body').value.trim();
   if (!title) { showAdminToast('⚠️ Başlık girin', 'warning'); return; }
-  socket.emit('command', { cmd: 'SHOW_CUSTOM_POPUP', title, body });
+  socket.emit('command', { cmd: 'SHOW_CUSTOM_POPUP', title, body, urunlu: document.getElementById('popup-urunlu').checked });
   showAdminToast('📢 Popup gönderildi', 'success');
 }
 
@@ -932,7 +998,7 @@ Object.assign(window, {
   startSubjectSession, stopSubjectSession,
   deleteSession, clearAllSessions,
   viewSessionDetail,
-  exportSession, exportSessionCSV,
+  exportSession, exportSessionCSV, saveSessionFolder,
   exportAllSessions, exportAllSessionsCSV,
   exportSessionByCategory, exportAllByCategory,
 });

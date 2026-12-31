@@ -378,10 +378,15 @@ socket.on('disconnect', () => {
 socket.on('session_status', (data) => {
   _showNoSessionWarning(!data?.active);
   if (data?.active && data?.name) State.participantName = data.name;
+  const yeni = !!data?.active && !Deney.oturumVar;
+  Deney.oturumVar = !!data?.active;
+  if (yeni) Iz.basla();
+  Deney.durumEkrani();
 });
 
 socket.on('command', (data) => {
   const { cmd } = data;
+  if (Deney.komut(data)) return;
   switch (cmd) {
     case 'SHOW_FLASH_POPUP':   showFlashPopup(); break;
     case 'CLOSE_FLASH_POPUP':  closeFlashPopup(); break;
@@ -389,30 +394,44 @@ socket.on('command', (data) => {
     case 'SIMULATE_ONLINE':    _showOfflineOverlay(false); break;
     case 'BANNER_PREV':        slideBanner(-1); break;
     case 'BANNER_NEXT':        slideBanner(1); break;
-    case 'BANNER_SLIDE_0':     goToSlide(0); break;
-    case 'BANNER_SLIDE_1':     goToSlide(1); break;
-    case 'BANNER_SLIDE_2':     goToSlide(2); break;
+    case 'BANNER_SLIDE_0':
+    case 'BANNER_SLIDE_1':
+    case 'BANNER_SLIDE_2':
+      goToSlide(Number(cmd.slice(-1)));
+      logAction(`Admin banner değiştirdi: Slayt ${State.currentBannerSlide + 1}`, 'system');
+      break;
     case 'GO_HOME':            goHome(); break;
     case 'OPEN_CART':          openCart(); break;
     case 'OPEN_CHECKOUT':      openCheckout(); break;
     case 'OPEN_HELP':          openHelp(); break;
     case 'SCROLL_TO_TOP':      window.scrollTo({ top: 0, behavior: 'smooth' }); break;
     case 'SHOW_TOAST':
-      showToast(data.msg || '📢 Mesaj', data.toastType || 'info');
+      showToast(data.msg || '📢 Mesaj', data.toastType || 'info', data.urunlu && State.gender ? _firsatUrunu() : null);
+      logAction(`Admin bildirimi gösterildi: ${data.msg || ''}`, 'system');
       break;
     case 'SHOW_CUSTOM_POPUP':
-      _showCustomAdminPopup(data.title, data.body);
+      _showCustomAdminPopup(data.title, data.body, data.urunlu && State.gender ? _firsatUrunu() : null);
       break;
     case 'SESSION_STARTED':
+      /* Önceki denek durdurulmadan yeni oturum açıldıysa onun cinsiyet ve bütçesi kalmasın */
+      if (Deney.acik && State.gender) resetToInitial();
       _showNoSessionWarning(false);
       State.participantName = data.name || '';
       logAction(`Oturum başlatıldı: "${data.name || ''}"`, 'system');
+      Deney.sifirla();
+      Deney.oturumVar = true;
+      Iz.basla();
+      Deney.durumEkrani();
       break;
     case 'SESSION_STOPPED':
+      Iz.bosalt();
+      Deney.oturumVar = false;
       resetToInitial();
+      Deney.durumEkrani();
       break;
     default: break;
   }
+  Deney.elle(data);
   socket.emit('ack', { cmd });
 });
 
@@ -442,6 +461,8 @@ function resetToInitial() {
   clearTimeout(State.flashPopupTimer);
   clearTimeout(State.searchTimeout);
   clearTimeout(State.logoClickTimer);
+  Deney.sifirla();
+  _resetFinancialSliders();
 
   State.gender = null;
   State.budget = null;
@@ -471,6 +492,7 @@ function resetToInitial() {
   State.compareList = [];
   State.loggedIn = false;
   State.conditionMap = {};
+  State.firsatSira = 0;
   State.participantName = '';
 
   const compareBar = document.getElementById('compare-bar');
@@ -486,8 +508,9 @@ function resetToInitial() {
   ].forEach(id => {
     const el = document.getElementById(id);
     if (!el) return;
-    el.classList.remove('open', 'active');
-    el.style.display = 'none';
+    el.classList.remove('open', 'active', 'visible');
+    /* Bu üçü yalnızca sınıfla açılır; display:none kalırsa sonraki denekte hiç açılmaz */
+    el.style.display = ['product-modal', 'cart-drawer', 'fav-drawer'].includes(id) ? '' : 'none';
   });
 
   document.querySelectorAll('.modal-overlay, .drawer-overlay, .purpose-overlay, #purpose-overlay')
@@ -558,27 +581,63 @@ function _showOfflineOverlay(show) {
   else logAction('✅ Simüle: İnternet bağlantısı geri geldi', 'system');
 }
 
-function _showCustomAdminPopup(title, body) {
+/* Panelden gönderilen fırsatın ürünü: yalnızca indirim koşulundan ve kendi fiyatıyla, yoksa fırsat
+   dili başka koşullardaki ürünlere sızar. Sırası her denekte aynıdır, sepettekiler atlanır. */
+function _firsatUrunu() {
+  const adaylar = getProducts().filter(p => getProductCondition(p.id) === 'discount' && !State.cart.some(i => i.product.id === p.id));
+  if (!adaylar.length) return null;
+  State.firsatSira = (State.firsatSira || 0) + 1;
+  return adaylar[State.firsatSira % adaylar.length];
+}
+
+/* Çizelgedeki mesajın ürünü (deney_programi.json, "urun"): koşul adı ya da "sepet" (son eklenen).
+   Elle gönderilenlerden etkilenmez, aynı denekte hep aynı üründür. */
+function programUrunu(tur) {
+  if (tur === 'sepet') return State.cart[State.cart.length - 1]?.product || null;
+  const adaylar = getProducts().filter(p => getProductCondition(p.id) === tur);
+  return adaylar.filter(p => !State.cart.some(i => i.product.id === p.id)).pop() || adaylar.pop() || null;
+}
+
+function _firsatUrunHtml(p) {
+  const eski = getDisplayOldPrice(p);
+  return `
+    <span class="firsat-gorsel">${renderImg(p.img, pn(p), '3rem')}</span>
+    <span class="firsat-bilgi">
+      <span class="firsat-ad">${pn(p).startsWith(p.brand) ? '' : `<b>${p.brand}</b> `}${pn(p)}</span>
+      <span class="firsat-fiyat">${p.price.toLocaleString('tr-TR')} TL${eski ? ` <s>${eski.toLocaleString('tr-TR')} TL</s>` : ''}</span>
+      ${getProductCondition(p.id) === 'scarcity' ? getConditionSlotHtml(p) : ''}
+    </span>`;
+}
+
+function _firsataGit(p, kaynak) {
+  logAction(`${kaynak} ürününe gidildi: ${p.name} (${p.brand}) [Koşul: ${getProductCondition(p.id)}]`, 'product');
+  if (document.getElementById('cart-drawer').classList.contains('open')) closeCart();
+  if (document.getElementById('checkout-modal').getClientRects().length) closeCheckout();
+  openProduct(p.id);
+}
+
+function _showCustomAdminPopup(title, body, p) {
   let popup = document.getElementById('admin-custom-popup');
   if (!popup) {
     popup = document.createElement('div');
     popup.id = 'admin-custom-popup';
-    popup.style.cssText = [
-      'position:fixed','inset:0','z-index:99998',
-      'background:rgba(0,0,0,0.75)',
-      'display:flex','align-items:center','justify-content:center',
-      'padding:24px','font-family:Inter,sans-serif',
-    ].join(';');
     document.body.appendChild(popup);
   }
   popup.innerHTML = `
-    <div style="background:#1c2540;border:1px solid rgba(99,102,241,.4);border-radius:16px;padding:28px 32px;max-width:420px;width:100%;text-align:center;box-shadow:0 0 40px rgba(99,102,241,.3)">
-      <h2 style="color:#e2e8f0;font-size:1.25rem;font-weight:800;margin-bottom:10px">${title || ''}</h2>
-      <p style="color:#94a3b8;font-size:.9rem;line-height:1.6;margin-bottom:20px">${body || ''}</p>
-      <button onclick="document.getElementById('admin-custom-popup').style.display='none'" style="padding:10px 24px;background:#6366f1;color:#fff;border:none;border-radius:8px;font-weight:700;font-size:.9rem;cursor:pointer;font-family:inherit">Tamam</button>
+    <div class="duyuru" role="dialog" aria-labelledby="duyuru-baslik">
+      <h2 id="duyuru-baslik"></h2>
+      <p></p>
+      ${p ? `<div class="duyuru-urun">${_firsatUrunHtml(p)}</div><button class="btn-primary duyuru-git">Ürünü incele</button>` : ''}
+      <button class="${p ? 'duyuru-kapat' : 'btn-primary'}">${p ? 'Kapat' : 'Tamam'}</button>
     </div>`;
+  popup.querySelector('h2').textContent = _stripLeadingEmoji(title || '');
+  popup.querySelector('p').textContent = body || '';
+  const kapat = () => { popup.style.display = 'none'; };
+  popup.querySelector('.duyuru > button:last-child').onclick = kapat;
+  if (p) popup.querySelector('.duyuru-git').onclick = () => { kapat(); _firsataGit(p, 'Duyuru'); };
   popup.style.display = 'flex';
   logAction(`Admin popup gösterildi: ${title}`, 'system');
+  if (p) logAction(`Duyuru ürünü: ${p.name} (${p.brand}) [Koşul: ${getProductCondition(p.id)}]`, 'product');
 }
 
 function getLogType(msg) {
@@ -591,11 +650,13 @@ function getLogType(msg) {
   return 'ui';
 }
 
-function logAction(msg, type) {
-  const now = new Date();
+/* ek: { t: olayın saati (ms), lsl: işaret kodu } */
+function logAction(msg, type, ek = {}) {
+  const now = new Date(ek.t || Deney.simdi());
   const time = now.toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
   const logType = type || getLogType(msg);
   const entry = { id: Date.now() + '_' + Math.random().toString(36).substr(2, 5), time, timestamp: now.toISOString(), msg, type: logType, gender: State.gender, cartSize: State.cart.reduce((s, i) => s + i.qty, 0) };
+  if (ek.lsl) entry.lsl = ek.lsl;
   State.logs.unshift(entry);
   renderLogEntry(entry);
   updateLogCount();
@@ -625,7 +686,6 @@ function selectGender(gender) {
   
   document.getElementById('gender-screen').classList.add('step2-mode');
   document.getElementById('gender-step-1').classList.add('hidden');
-  document.getElementById('budget-gender-icon').textContent = gender === 'female' ? '👩' : '👨';
   document.getElementById('gender-step-2').classList.remove('hidden');
 }
 
@@ -665,7 +725,7 @@ function goToShopFromBudget() {
     logAction('Finansal profil girilmedi — tüm ürünler gösteriliyor', 'system');
   }
 
-  selectBudget('any', '');
+  selectBudget('any', salary > 0 ? `${(salary - credit - debt).toLocaleString('tr-TR')} TL (net harcanabilir gelir)` : 'Girilmedi');
 }
 
 function selectBudget(val, label) {
@@ -696,15 +756,7 @@ function switchGender() {
   document.querySelectorAll('.budget-btn').forEach(b => b.classList.remove('selected'));
   const confirmBtn = document.getElementById('budget-confirm-btn');
   if (confirmBtn) confirmBtn.classList.remove('active');
-  [
-    ['gs-fin-salary', 'gs-fin-salary-disp'],
-    ['gs-fin-credit', 'gs-fin-credit-disp'],
-    ['gs-fin-debt',   'gs-fin-debt-disp'],
-    ['gs-fin-limit',  'gs-fin-limit-disp'],
-  ].forEach(([id, dispId]) => {
-    const el = document.getElementById(id);
-    if (el) { el.value = 0; updateSlider(el, dispId); }
-  });
+  _resetFinancialSliders();
   document.body.className = '';
   const ss = document.getElementById('shop-screen');
   ss.style.transition = 'opacity 0.35s ease'; ss.style.opacity = '0';
@@ -718,7 +770,21 @@ function switchGender() {
   }, 350);
 }
 
+function _resetFinancialSliders() {
+  [
+    ['gs-fin-salary', 'gs-fin-salary-disp'],
+    ['gs-fin-credit', 'gs-fin-credit-disp'],
+    ['gs-fin-debt',   'gs-fin-debt-disp'],
+    ['gs-fin-limit',  'gs-fin-limit-disp'],
+  ].forEach(([id, dispId]) => {
+    const el = document.getElementById(id);
+    if (el) { el.value = 0; updateSlider(el, dispId); }
+  });
+}
+
 async function initShop() {
+  await Deney.yukle;
+  Deney.baslangicEkrani(false);
   const d = DATA;
 
   buildNav(d.nav);
@@ -737,6 +803,8 @@ async function initShop() {
 
   showProductsSkeleton();
   PRODUCTS = await fetchAllProducts();
+  await Yorumlar.yukle;
+  Yorumlar.puanlariYaz(PRODUCTS);
   State.conditionMap = assignConditions(PRODUCTS, State.participantName || 'default');
   const products = getProducts();
 
@@ -745,8 +813,14 @@ async function initShop() {
   buildRecommendedProducts(getFilteredByBudget(products).slice(0, 5));
   buildMoreProducts(products.slice(5, 15));
   updateShippingTopbar();
+  showCategoryPage('tumu', 'Tüm Ürünler', products);
+  document.getElementById('nav-tumu')?.classList.add('active');
+  /* Fırsat görselleri önceden insin: duyuru ekrana gelince görseli de hazır olsun */
+  [...products.filter(p => getProductCondition(p.id) === 'discount'), programUrunu('control'), programUrunu('scarcity')]
+    .forEach(p => { if (p) new Image().src = p.img; });
 
   logAction(`Mağaza hazır – ${products.length} ürün yüklendi`, 'system');
+  Deney.baslangicEkrani(true);
 }
 
 function showProductsSkeleton() {
@@ -851,6 +925,7 @@ function showCategoryPage(cat, title, products) {
   State.currentCategoryProducts = [...products];
   State.currentCategoryTitle = title;
   document.getElementById('home-view').classList.add('hidden');
+  document.getElementById('hero-section').classList.toggle('hidden', cat !== 'tumu');
   const cv = document.getElementById('category-view');
   cv.classList.remove('hidden');
   document.getElementById('category-view-title').textContent = title;
@@ -886,6 +961,7 @@ function goHome() {
   logAction('Ana sayfaya dönüldü', 'navigation');
   document.getElementById('category-view').classList.add('hidden');
   document.getElementById('home-view').classList.remove('hidden');
+  document.getElementById('hero-section').classList.remove('hidden');
   document.querySelectorAll('.nav-list li a').forEach(a => a.classList.remove('active'));
   window.scrollTo({ top: 0, behavior: 'smooth' });
 }
@@ -912,7 +988,7 @@ function fillBannerVisuals(products) {
   DATA.banners.forEach((b, i) => {
     const el = document.getElementById(`banner-visual-${i}`);
     if (!el) return;
-    const imgs = products.filter(p => p.cat === b.cat && p.img && p.img.startsWith('http')).slice(0, 3);
+    const imgs = products.filter(p => p.cat === (b.gorselCat || b.cat) && p.img && p.img.startsWith('http')).slice(0, 3);
     el.innerHTML = imgs.map(p => `<div class="banner-visual-tile">${renderImg(p.img, '', '3rem')}</div>`).join('');
   });
 }
@@ -935,6 +1011,7 @@ function applyBannerSlide() {
 
 function startBannerAuto() {
   clearInterval(State.bannerInterval);
+  if (Deney.acik) return;   // EEG modunda slaytı yalnızca çizelge, panel ya da katılımcı değiştirir
   State.bannerInterval = setInterval(() => { State.currentBannerSlide = (State.currentBannerSlide + 1) % State.bannerTotal; applyBannerSlide(); }, 5000);
 }
 
@@ -949,8 +1026,7 @@ function getMemberBenefit(price) {
 }
 
 function _starsHtml(rating) {
-  const full = Math.floor(rating);
-  return `<span class="stars" aria-hidden="true">${'★'.repeat(full)}<span class="stars-empty">${'★'.repeat(5 - full)}</span></span>`;
+  return `<span class="stars stars-kesirli" style="--dolu:${rating * 20}%" aria-hidden="true">★★★★★</span>`;
 }
 
 /* v2 (Ders 03): görsel 3:4 contain, kart sabit (zıplama yok), favori hep görünür, marka başlığın
@@ -978,9 +1054,9 @@ function buildProductCard(p, section) {
     <div class="product-body">
       <div class="product-name"><span class="product-brand">${p.brand}</span> ${pn(p)}</div>
       <div class="product-rating">
-        <span class="rating-num">${p.rating.toFixed(1)}</span>
-        ${_starsHtml(p.rating)}
-        <span class="rating-count">(${p.reviews.toLocaleString('tr-TR')})</span>
+        ${p.reviews
+          ? `<span class="rating-num">${p.rating.toFixed(1)}</span>${_starsHtml(p.rating)}<span class="rating-count">(${p.reviews})</span>`
+          : '<span class="rating-count">Henüz değerlendirme yok</span>'}
       </div>
       <div class="product-price-row">
         <div class="product-price-stack">
@@ -998,7 +1074,7 @@ function buildProductCard(p, section) {
 function buildFlashProducts(products) { document.getElementById('flash-products-grid').innerHTML = products.map(p => buildProductCard(p, 'flash')).join(''); }
 function buildRecommendedProducts(products) {
   document.getElementById('recommended-title').textContent = 'Sana Özel Öneriler';
-  document.getElementById('recommended-products-grid').innerHTML = (products.length ? products : getProducts(State.gender).slice(0, 5)).sort(() => Math.random() - 0.5).map(p => buildProductCard(p, 'recommended')).join('');
+  document.getElementById('recommended-products-grid').innerHTML = (products.length ? products : getProducts(State.gender).slice(0, 5)).sort(() => Deney.acik ? 0 : Math.random() - 0.5).map(p => buildProductCard(p, 'recommended')).join('');
 }
 function buildMoreProducts(products) { document.getElementById('more-products-grid').innerHTML = products.map(p => buildProductCard(p, 'more')).join(''); }
 
@@ -1020,8 +1096,6 @@ function openProduct(id) {
   const thumbsHtml = gallery.length > 1
     ? `<div class="modal-thumbs">${gallery.map((src, i) => `<button class="modal-thumb ${i === 0 ? 'active' : ''}" onclick="selectModalImage(${i})" aria-label="Görsel ${i + 1}">${renderImg(src, '', '1rem')}</button>`).join('')}</div>`
     : '';
-  const _mRevs = (State.productReviews || {})[p.id] || [];
-  const _mAvg  = _mRevs.length ? (_mRevs.reduce((s,r) => s + r.rating, 0) / _mRevs.length) : 0;
   const ribbon = getConditionRibbon(p);
   const mem = MEMBERSHIPS[State.membership];
   /* v2 (Ders 06): karar sırası yukarıdan aşağı: marka+ad → puan → fiyat → koşul satırı → adet →
@@ -1036,9 +1110,9 @@ function openProduct(id) {
       ${ribbon ? `<div class="modal-ribbon-row">${ribbon}</div>` : ''}
       <h2 class="modal-name"><span class="modal-brand">${p.brand}</span> ${pn(p)}</h2>
       <div class="modal-rating">
-        ${_mRevs.length
-          ? `<span class="rating-num">${_mAvg.toFixed(1)}</span>${_starsHtml(_mAvg)}<span class="rating-count">${_mRevs.length} Değerlendirme</span>`
-          : `<span class="rating-num muted">0.0</span>${_starsHtml(0)}<span class="rating-count">Henüz değerlendirme yok</span>`}
+        ${p.reviews
+          ? `<span class="rating-num">${p.rating.toFixed(1)}</span>${_starsHtml(p.rating)}<button class="rating-link" onclick="Yorumlar.git()">${p.reviews} Değerlendirme</button>`
+          : `${_starsHtml(0)}<span class="rating-count">Henüz değerlendirme yok</span>`}
       </div>
       <div class="modal-price-row">
         <span class="modal-price">${p.price.toLocaleString('tr-TR')} TL</span>
@@ -1081,8 +1155,9 @@ function openProduct(id) {
         <p class="modal-desc">${p.desc}</p>
       </div>
       ${_buildAIReviewHTML(p)}
-      ${_buildUserReviewsHTML(p)}
-    </div>`;
+    </div>
+    <section class="yorumlar" id="yorumlar"></section>`;
+  Yorumlar.ac(p);
   document.getElementById('product-overlay').classList.add('active');
   document.getElementById('product-modal').classList.add('open');
   document.body.style.overflow = 'hidden';
@@ -1121,6 +1196,7 @@ function addToCartFromModal() {
 
 function askPurposeThenAddFromModal() {
   if (!State.modalProduct) return;
+  Deney.eylem(50, 'Sepete ekle tıklandı');
   State.pendingCartId = State.modalProduct.id;
   State.pendingCartQty = State.modalQty;
   State.pendingFromModal = true;
@@ -1418,7 +1494,7 @@ function openCompareModal() {
     { label: 'Ürün',     fn: p => `<div class="compare-product-head"><div class="compare-product-img">${p.img && p.img.startsWith('http') ? `<img src="${p.img}" style="width:60px;height:60px;object-fit:contain;border-radius:8px">` : p.img}</div><div class="compare-product-name">${pn(p)}</div><div class="compare-product-brand">${p.brand}</div></div>` },
     { label: 'Fiyat',    fn: p => `<div class="compare-price-cell">${p.price.toLocaleString('tr-TR')} TL${getDisplayOldPrice(p) ? `<div class="product-old-price" style="font-size:.72rem">${getDisplayOldPrice(p).toLocaleString('tr-TR')} TL</div>` : ''}</div>` },
     { label: 'İndirim',  fn: p => getDisplayOldPrice(p) ? `<span class="product-discount">%${Math.round((1-p.price/getDisplayOldPrice(p))*100)} İndirim</span>` : '—' },
-    { label: 'Puan',     fn: p => `<strong>${p.rating.toFixed(1)}</strong> ${_starsHtml(p.rating)}` },
+    { label: 'Puan',     fn: p => p.reviews ? `<strong>${p.rating.toFixed(1)}</strong> ${_starsHtml(p.rating)}` : '—' },
     { label: 'Yorum',    fn: p => `${p.reviews.toLocaleString('tr-TR')} değerlendirme` },
     { label: 'Kargo',    fn: p => p.price >= calcFreeShipThreshold() ? `<span style="color:var(--green);font-weight:600">Kargo Bedava</span>` : `${calcShippingCost()} TL` },
     { label: 'İşlem',    fn: p => `<button class="compare-add-btn" onclick="askPurposeThenAdd('${p.id}');closeCompareModal()">Sepete Ekle</button>` },
@@ -1463,6 +1539,7 @@ function updateBudgetBar() {
   if ((!hasNet && !hasCredit) || State.cart.length === 0) {
     bar.classList.remove('btb-visible', 'btb-exceeded-mode', 'btb-warn');
     document.getElementById('main-content')?.style.removeProperty('padding-bottom');
+    Deney.butce('normal', 0);
     return;
   }
 
@@ -1473,6 +1550,7 @@ function updateBudgetBar() {
   const pct          = Math.min(100, Math.round((totalPrice / primaryLimit) * 100));
   const exceeded     = totalPrice > primaryLimit;
   const over         = Math.max(0, totalPrice - primaryLimit);
+  Deney.butce(exceeded ? 'asildi' : pct >= 90 ? 'yaklasti' : 'normal', Math.round((totalPrice / primaryLimit) * 100));
 
   const progState = document.getElementById('btb-progress-state');
   const excState  = document.getElementById('btb-exceeded-state');
@@ -1851,36 +1929,32 @@ function renderCheckoutStep(step) {
     body.innerHTML = `
       <h3 class="checkout-title">Ödeme</h3>
 
-      ${hasFinancial ? `
-      <div class="sim-section-title">Kayıtlı Kartınız</div>
       <div class="saved-card-wrap">
-        <div class="credit-card cc-${card.brandKey}">
+        <div class="credit-card cc-visa">
           <div class="cc-top-row">
-            <div class="cc-brand">${card.brandName}</div>
+            <div class="cc-brand">Visa</div>
             <div class="cc-chip-icon">▣</div>
           </div>
-          <div class="cc-number">•••• &nbsp;•••• &nbsp;•••• &nbsp;${card.last4}</div>
+          <div class="cc-number" id="cc-onizleme-no">•••• •••• •••• ••••</div>
           <div class="cc-bottom-row">
             <div class="cc-holder-block">
               <div class="cc-small-label">Kart Sahibi</div>
-              <div class="cc-small-val">${card.name}</div>
+              <div class="cc-small-val" id="cc-onizleme-ad">AD SOYAD</div>
             </div>
             <div class="cc-expiry-block">
               <div class="cc-small-label">Son Kullanma</div>
-              <div class="cc-small-val">${card.expiry}</div>
+              <div class="cc-small-val" id="cc-onizleme-skt">AA/YY</div>
             </div>
           </div>
         </div>
-        ${card.cardLimit > 0 ? `
+        ${_kartFormuHtml()}
+        ${hasFinancial && card.cardLimit > 0 ? `
         <div class="cc-limit-panel">
           <div class="cc-limit-row"><span>Kart Limiti</span><strong>${card.cardLimit.toLocaleString('tr-TR')} TL</strong></div>
           <div class="cc-limit-row"><span>Kullanılabilir</span><strong class="cc-available">${card.available.toLocaleString('tr-TR')} TL</strong></div>
           <div class="cc-limit-row highlight"><span>Bu Alışveriş</span><strong style="color:${pctColor}">${payable.toLocaleString('tr-TR')} TL</strong></div>
         </div>` : ''}
-      </div>` : `
-      <div class="sim-no-financial">
-        Finansal profil girilmedi — standart ödeme ile devam edilecek.
-      </div>`}
+      </div>
 
       <div class="sim-section-title">Sipariş Özeti</div>
       ${cartHTML}
@@ -1905,11 +1979,11 @@ function renderCheckoutStep(step) {
         <div class="sim-verdict" style="border-color:${pctColor}">${affordLabel}</div>
       </div>` : ''}
 
-      <button class="checkout-next-btn" onclick="processPayment()">
-        ${icon('lock', 16)} ${hasFinancial ? card.brandName + ' Kartla Öde' : 'Ödemeyi Tamamla'}
+      <button class="checkout-next-btn" onclick="submitCard()">
+        ${icon('lock', 16)} ${payable.toLocaleString('tr-TR')} TL Öde
       </button>
       <span class="checkout-back-link" onclick="renderCheckoutStep(2)">Geri Dön</span>`;
-    logAction(`Ödeme Adım 3: ${hasFinancial ? 'Kayıtlı kart gösterildi' : 'Finansal profil yok'} – Sepet: ${total.toLocaleString('tr-TR')} TL${pctLog !== null ? ', Gelir %' + pctLog : ''}`, 'cart');
+    logAction(`Ödeme Adım 3: Kart formu gösterildi${hasFinancial ? '' : ' (finansal profil yok)'} – Sepet: ${total.toLocaleString('tr-TR')} TL${pctLog !== null ? ', Gelir %' + pctLog : ''}`, 'cart');
   }
 }
 
@@ -1933,10 +2007,66 @@ function selectPaymentMethod(method) {
   logAction(`Ödeme yöntemi: ${method}`, 'cart');
 }
 
+/* Katılımcı kart bilgisini yazar ama kendi kartını değil: yalnızca ekranda verilen deney kartı
+   kabul edilir. Yazılan hiçbir rakam ya da ad saklanmaz, günlüğe veya sunucuya gitmez. */
+const DENEY_KARTI = { no: '4111 1111 1111 1111', skt: '12/30', cvv: '123' };
+
+function _kartFormuHtml() {
+  return `
+    <div class="deney-karti">
+      <strong>Deney kartınız</strong>
+      <span>Aşağıdaki bilgileri yazın. <b>Kendi kart bilgilerinizi girmeyin.</b></span>
+      <span class="deney-karti-no">${DENEY_KARTI.no}</span>
+      <span>Son kullanma: <b>${DENEY_KARTI.skt}</b> · CVV: <b>${DENEY_KARTI.cvv}</b></span>
+    </div>
+    <div class="checkout-form">
+      <div class="form-group"><label class="form-label" for="dk-no">Kart Numarası</label>
+        <input class="form-input" id="dk-no" inputmode="numeric" autocomplete="off" maxlength="19" placeholder="0000 0000 0000 0000" oninput="formatCard(this)" /></div>
+      <div class="form-group"><label class="form-label" for="dk-ad">Kart Üzerindeki İsim</label>
+        <input class="form-input" id="dk-ad" autocomplete="off" maxlength="30" placeholder="Takma bir ad yazabilirsiniz" oninput="document.getElementById('cc-onizleme-ad').textContent = this.value.toLocaleUpperCase('tr-TR') || 'AD SOYAD'" /></div>
+      <div class="form-row">
+        <div class="form-group"><label class="form-label" for="dk-skt">Son Kullanma</label>
+          <input class="form-input" id="dk-skt" inputmode="numeric" autocomplete="off" maxlength="5" placeholder="AA/YY" oninput="formatExpiry(this)" /></div>
+        <div class="form-group"><label class="form-label" for="dk-cvv">CVV</label>
+          <input class="form-input" id="dk-cvv" inputmode="numeric" autocomplete="off" maxlength="3" placeholder="000" oninput="this.value = this.value.replace(/\\D/g, '')" /></div>
+      </div>
+      <div class="kart-hata" id="kart-hata" role="alert"></div>
+    </div>`;
+}
+
+function _kartHatasi(msg, alan) {
+  document.getElementById('kart-hata').textContent = msg;
+  document.querySelectorAll('.checkout-form .form-input').forEach(e => e.classList.remove('hatali'));
+  if (alan) { const e = document.getElementById(alan); e.classList.add('hatali'); e.focus(); }
+}
+
 function formatCard(input) {
-  let v = input.value.replace(/\D/g, '');
-  v = v.match(/.{1,4}/g)?.join(' ') || v;
-  input.value = v;
+  let v = input.value.replace(/\D/g, '').slice(0, 16);
+  if (v.length === 16 && v !== DENEY_KARTI.no.replace(/\s/g, '')) {
+    input.value = v = '';
+    _kartHatasi('Bu numara deney kartıyla aynı değil, silindi. Lütfen yukarıdaki numarayı yazın.', 'dk-no');
+    logAction('Kart numarası deney kartıyla eşleşmedi', 'cart');
+  } else if (v) {
+    _kartHatasi('');
+  }
+  input.value = v.match(/.{1,4}/g)?.join(' ') || '';
+  document.getElementById('cc-onizleme-no').textContent = v.padEnd(16, '•').match(/.{4}/g).join(' ');
+}
+
+function formatExpiry(input) {
+  const v = input.value.replace(/\D/g, '').slice(0, 4);
+  input.value = v.length > 2 ? `${v.slice(0, 2)}/${v.slice(2)}` : v;
+  document.getElementById('cc-onizleme-skt').textContent = input.value || 'AA/YY';
+}
+
+function submitCard() {
+  const deger = id => document.getElementById(id).value.trim();
+  if (deger('dk-no') !== DENEY_KARTI.no) return _kartHatasi('Kart numarasını yukarıdaki gibi yazın.', 'dk-no');
+  if (!deger('dk-ad')) return _kartHatasi('Kart üzerindeki ismi yazın. Takma ad olabilir.', 'dk-ad');
+  if (deger('dk-skt') !== DENEY_KARTI.skt) return _kartHatasi(`Son kullanma tarihini ${DENEY_KARTI.skt} olarak yazın.`, 'dk-skt');
+  if (deger('dk-cvv') !== DENEY_KARTI.cvv) return _kartHatasi(`CVV'yi ${DENEY_KARTI.cvv} olarak yazın.`, 'dk-cvv');
+  logAction('Kart bilgisi girildi (deney kartı)', 'cart');
+  processPayment();
 }
 
 function processPayment() {
@@ -2014,7 +2144,7 @@ function _generateSavedCard() {
 }
 
 function startFlashPopups() {
-  
+  if (Deney.acik) return;   // EEG modunda çizelge açar
   setTimeout(() => showFlashPopup(), 20000);
   State.flashPopupInterval = setInterval(() => {
     const wait = 45000 + Math.random() * 45000;
@@ -2022,10 +2152,10 @@ function startFlashPopups() {
   }, 120000);
 }
 
-function showFlashPopup() {
+function showFlashPopup(sureSn = 120) {
   const saleProducts = getProducts().filter(p => getProductCondition(p.id) === 'discount');
   if (!saleProducts.length) return;
-  const p = saleProducts[Math.floor(Math.random() * saleProducts.length)];
+  const p = saleProducts[Deney.acik ? 0 : Math.floor(Math.random() * saleProducts.length)];
   const anchor = getDisplayOldPrice(p);
   const flashPrice = _realisticPrice(p.price * 0.8);
   const flashDiscount = Math.round((1 - flashPrice / anchor) * 100);
@@ -2049,10 +2179,10 @@ function showFlashPopup() {
   const btn = document.createElement('button');
   btn.className = 'flash-popup-buy';
   btn.textContent = 'Sepete Ekle';
-  btn.onclick = () => { addToCart(p.id); closeFlashPopup(); logAction(`Flaş indirimden satın alındı: ${p.name}`, 'cart'); };
+  btn.onclick = () => { Deney.eylem(50, 'Sepete ekle tıklandı (flaş indirim)'); addToCart(p.id); closeFlashPopup(); logAction(`Flaş indirimden satın alındı: ${p.name}`, 'cart'); };
   footer.appendChild(btn);
 
-  State.flashPopupSecs = 120;
+  State.flashPopupSecs = sureSn;
   const popup = document.getElementById('flash-popup');
   popup.style.display = 'block';
   setTimeout(() => popup.classList.add('visible'), 10);
@@ -2211,6 +2341,7 @@ const PURPOSE_OPTIONS = [
 function askPurposeThenAdd(id) {
   const p = getProducts(State.gender).find(x => x.id === id);
   if (!p) return;
+  Deney.eylem(50, 'Sepete ekle tıklandı');
   State.pendingCartId = id;
   State.pendingCartQty = 1;
   State.pendingFromModal = false;
@@ -2270,6 +2401,7 @@ function confirmPurpose(purposeId, purposeLabel) {
   const p = getProducts(State.gender).find(x => x.id === id);
   if (!p) return;
   if (purposeId !== 'skip') {
+    Deney.eylem(55, 'Satın alma nedeni onaylandı');
     logAction(`Satın alma amacı: "${purposeLabel}" – ${p.name}`, 'product');
   }
   if (fromModal) {
@@ -2353,8 +2485,8 @@ function _generateAIReview(p) {
   else if (p.rating >= 4.5) score += 2;
   else if (p.rating >= 4.0) score += 1;
 
-  if (p.reviews > 1000) score += 2;
-  else if (p.reviews > 300) score += 1;
+  if (p.reviews >= 8) score += 2;
+  else if (p.reviews >= 5) score += 1;
 
   if (discount >= 20) score += 2;
   else if (discount >= 8) score += 1;
@@ -2368,8 +2500,8 @@ function _generateAIReview(p) {
   if (p.rating >= 4.7) pros.push('Yüksek müşteri memnuniyeti');
   else if (p.rating >= 4.3) pros.push('İyi kullanıcı puanı');
 
-  if (p.reviews > 1000) pros.push(`${p.reviews.toLocaleString('tr-TR')} değerlendirme güvencesi`);
-  else if (p.reviews > 200) pros.push('Yeterli kullanıcı deneyimi var');
+  if (p.reviews >= 8) pros.push(`${p.reviews.toLocaleString('tr-TR')} değerlendirme güvencesi`);
+  else if (p.reviews >= 4) pros.push('Yeterli kullanıcı deneyimi var');
 
   if (discount >= 20) pros.push(`%${discount} ile güçlü indirim`);
   else if (discount > 0) pros.push(`%${discount} indirim mevcut`);
@@ -2377,7 +2509,7 @@ function _generateAIReview(p) {
   if (premiumBrands.has(p.brand)) pros.push(`${p.brand} marka güvencesi`);
 
   if (p.rating < 4.4) cons.push('Puan biraz daha yüksek olabilirdi');
-  if (p.reviews < 100) cons.push('Henüz sınırlı kullanıcı yorumu');
+  if (p.reviews < 3) cons.push('Henüz sınırlı kullanıcı yorumu');
   if (!oldPrice) cons.push('İndirim uygulanmıyor şu an');
   if (p.price > 3000 && score < 5) cons.push('Yüksek fiyat segmentinde yer alıyor');
   if (cons.length === 0) cons.push('Stok durumu yakından takip edilmeli');
@@ -2444,42 +2576,6 @@ function _buildAIReviewHTML(p) {
       <span class="ai-review-score-val">${r.score}/100</span>
     </div>
   </div>`;
-}
-
-function _buildUserReviewsHTML(p) {
-  const reviews = (State.productReviews || {})[p.id] || [];
-  if (reviews.length === 0) return `
-    <div class="user-reviews-section">
-      <div class="ur-header">
-        <span class="ur-title">Kullanıcı Yorumları</span>
-        <span class="ur-count-badge" style="color:var(--text-muted)">0 yorum</span>
-      </div>
-      <div class="ur-cards">
-        <div class="ur-card" style="text-align:center;color:var(--text-muted);padding:20px 0;font-size:.88rem">
-          Bu ürün için henüz yorum bulunamadı.
-        </div>
-      </div>
-    </div>`;
-  const stars = n => '★'.repeat(n) + '☆'.repeat(5 - n);
-  const avg = (reviews.reduce((s, r) => s + r.rating, 0) / reviews.length).toFixed(1);
-  const cards = reviews.map(r => `
-    <div class="ur-card">
-      <div class="ur-card-header">
-        ${_starsHtml(r.rating)}
-        <span class="ur-reviewer">${r.reviewer}</span>
-        <span class="ur-date">${new Date(r.timestamp).toLocaleDateString('tr-TR')}</span>
-      </div>
-      <p class="ur-comment">${r.comment}</p>
-      ${r.tags && r.tags.length ? `<div class="ur-tags">${r.tags.map(t => `<span class="ur-tag">${t}</span>`).join('')}</div>` : ''}
-    </div>`).join('');
-  return `
-    <div class="user-reviews-section">
-      <div class="ur-header">
-        <span class="ur-title">Kullanıcı Yorumları</span>
-        <span class="ur-count-badge">${reviews.length} yorum · ★ ${avg}</span>
-      </div>
-      <div class="ur-cards">${cards}</div>
-    </div>`;
 }
 
 function _vaStats() {
@@ -2983,15 +3079,21 @@ function startSessionTimer() {
   }, 1000);
 }
 
-function showToast(msg, type = 'info') {
+function showToast(msg, type = 'info', p = null) {
   const container = document.getElementById('toast-container');
   const toast = document.createElement('div');
   toast.className = `toast toast-${type}`;
   const ico = type === 'success' ? 'check' : type === 'error' ? 'alert' : 'info';
   toast.innerHTML = `${icon(ico, 18, 'toast-ico')}<span></span>`;
   toast.querySelector('span').textContent = _stripLeadingEmoji(msg);
+  if (p) {
+    toast.classList.add('toast-urunlu');
+    toast.insertAdjacentHTML('beforeend', `<button class="toast-urun">${_firsatUrunHtml(p)}</button>`);
+    toast.querySelector('.toast-urun').onclick = () => { toast.remove(); _firsataGit(p, 'Bildirim'); };
+    logAction(`Bildirim ürünü: ${p.name} (${p.brand}) [Koşul: ${getProductCondition(p.id)}]`, 'product');
+  }
   container.appendChild(toast);
-  setTimeout(() => { toast.classList.add('toast-out'); toast.addEventListener('animationend', () => toast.remove()); }, 3200);
+  setTimeout(() => { toast.classList.add('toast-out'); toast.addEventListener('animationend', () => toast.remove()); }, p ? 7000 : 3200);
 }
 
 document.addEventListener('keydown', e => {
@@ -3093,7 +3195,7 @@ window.addEventListener('DOMContentLoaded', () => {
   _applyGenderTheme();
   logAction('ShopX yüklendi – Cinsiyet seçim ekranı gösterildi', 'system');
   _showNoSessionWarning(true);
-  fetch('/api/reviews').then(r => r.json()).then(d => { State.productReviews = d; }).catch(() => {});
+  Yorumlar.yukle = fetch('/api/reviews').then(r => r.json()).then(d => { State.productReviews = d; }).catch(() => {});
 });
 
 Object.assign(window, {
@@ -3105,7 +3207,7 @@ Object.assign(window, {
   toggleFavorite, openFavorites, closeFavorites,
   handleSearchInput, doSearch,
   openCheckout, closeCheckout, renderCheckoutStep, submitAddress,
-  selectPaymentMethod, formatCard, processPayment, clearCartAfterOrder,
+  selectPaymentMethod, formatCard, formatExpiry, submitCard, processPayment, clearCartAfterOrder,
   openHelp, closeHelp, switchHelpTab,
   openOrderTracking, closeOrderTracking, submitTracking,
   openInfoModal, closeInfoModal,
