@@ -1,0 +1,21 @@
+{
+  "eeg_modu": true,
+  "lsl": { "ad": "ShopX_Markers", "tip": "Markers" },
+  "udp": { "acik": true, "adres": "127.0.0.1", "port": 1000 },
+  "labrecorder": { "acik": true, "adres": "127.0.0.1", "port": 22345 },
+  "hazirlik": { "goz_kirpma_sn": 10, "dis_sikma_sn": 3, "bekleme_sn": 17, "goz_kapali_sn": 30, "goz_acik_sn": 30 },
+  "gorev_sn": 900,
+  "bitis_bekleme_sn": 120,
+  "program": [
+    { "sn": 90,  "kod": 15, "ad": "Nötr bildirim",        "tur": "toast",       "metin": "Yeni sezon ürünleri", "urun": "control", "bicim": "info" },
+    { "sn": 180, "kod": 30, "ad": "Flaş indirim açıldı",  "tur": "flas_ac",     "sure_sn": 150 },
+    { "sn": 270, "kod": 35, "ad": "Banner: Flaş indirim", "tur": "banner",      "slayt": 2 },
+    { "sn": 330, "kod": 39, "ad": "Flaş indirim kapandı", "tur": "flas_kapat" },
+    { "sn": 360, "kod": 20, "ad": "Kıtlık bildirimi",     "tur": "toast",       "metin": "Son stoklar tükeniyor!", "urun": "scarcity", "bicim": "error" },
+    { "sn": 450, "kod": 40, "ad": "Banner: Çok satanlar", "tur": "banner",      "slayt": 3 },
+    { "sn": 540, "kod": 38, "ad": "Süreli duyuru",        "tur": "duyuru",      "baslik": "Süreli Fırsat!", "metin": "Bu fırsat sadece 5 dk geçerlidir!", "urun": "discount" },
+    { "sn": 630, "kod": 80, "ad": "Bağlantı kesintisi",   "tur": "kesinti",     "sure_sn": 8 },
+    { "sn": 720, "kod": 71, "ad": "Sepet açıldı",         "tur": "sepet_ac" },
+    { "sn": 810, "kod": 25, "ad": "Son aciliyet",         "tur": "toast",       "metin": "Sepetindeki ürünler tükenebilir", "urun": "sepet", "bicim": "error" }
+  ]
+}
